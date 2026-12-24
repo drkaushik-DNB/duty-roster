@@ -370,11 +370,39 @@ function makeRoster(st,month,bp,sol,o={}){
  for(let d=1;d<=D;d++){const A={};units.forEach(u=>A[u.key]=[]);
   for(let p=0;p<n;p++){const r=sol.a[p*D+d-1];if(r)A[units[r-1].key].push(people[p].id)}
   asg.push(A)}
- const sv=bp.view||st,r={v:3,month,title:st.title,D,units,cols:buildCols(sv,units),areas:snapAreas(sv),hv:st.rules.half!=='off'?1:0,short:bp.short?1:0,done:o.done||0,hs:o.hs||1,rs:o.rs||1,both:o.both||{},sides:st.sides.map(s=>({...s})),rules:{...st.rules},hol:[...md.hol],
+ const sv=bp.view||st,r={v:3,month,title:st.title,D,units,cols:buildCols(sv,units),areas:snapAreas(sv),hv:st.rules.half!=='off'?1:0,short:bp.short?1:0,done:o.done||0,hs:o.hs||1,rs:o.rs||1,both:o.both||{},cov:o.cov||{},sides:st.sides.map(s=>({...s})),rules:{...st.rules},hol:[...md.hol],
   people:people.map(p=>({id:p.id,name:p.name.trim(),offs:[...(md.offs[p.id]||[])].filter(d=>d<=D),side:p.side||'',year:+p.year||0,h6:p.h6,main:[...(p.main||[])],noNight:!!p.noNight,...(bp.span[p.id]?{from:bp.span[p.id][0],to:bp.span[p.id][1]}:{})})),asg,asgE:[null],locks:{...(o.locks||{})}};
- fillGaps(r);r.asgE=evenings(r,o.seed||1,o.keepE);
+ for(const d in r.cov)for(const k in r.cov[d])if(r.asg[d])r.asg[d][k]=[];
+ fillGaps(r);r.asgE=evenings(r,o.seed||1,o.keepE);cover(r);level(r);
  return r}
-function fillGaps(r){for(let d=1;d<=r.D;d++)r.units.forEach(u=>{const L=r.asg[d][u.key]||(r.asg[d][u.key]=[]);const want=u.opt||shut(u,holR(r,d))?0:u.need;
+/* half days shared out: a doctor with fewer C-Off works a morning only, and an OPD doctor with more takes that evening */
+function level(r){const opd=r.units.find(u=>u.opdLike);if(!opd||!r.short||!r.hv)return;
+ const P={},area={},cap=+((r.rules||{}).swap??6),used={},skip=new Set();r.people.forEach(p=>P[p.id]=p);r.areas.forEach(a=>area[a.id]=a);
+ for(let d=r.rs||1;d<=r.D;d++)r.units.forEach(u=>{if(relief(r,d,u))used[u.key]=(used[u.key]||0)+1});
+ for(let n=0;n<200;n++){const S=analyze(r).S,low=r.people.filter(p=>!(+p.h6>0)&&!skip.has(p.id)&&!(p.from>1)&&!(p.to<r.D)&&S[p.id].coff<goalOf(r,p)).sort((a,b)=>S[a.id].coff-S[b.id].coff)[0];
+  if(!low)break;let best=null,bs=-1e9;
+  for(let d=Math.max(r.rs||1,(r.done||0)+1);d<=r.D;d++){if(shut(opd,holR(r,d)))continue;
+   for(const u of r.units){if(u.night||u.opdLike||u.hours<=6||!(r.asg[d][u.key]||[]).includes(low.id)||relief(r,d,u)||(used[u.key]||0)>=cap)continue;
+    const a=u.eveAreas.find(a=>handOver(r,d,u,a));if(!a)continue;const ar=area[a]||{};
+    (r.asg[d][opd.key]||[]).forEach((id,i)=>{const p=id&&P[id];if(!p||+p.h6>0||((r.asgE[d]||{})[opd.key]||[])[i]||(ar.noYear||[]).includes(+p.year)||!evePick(p,opd).some(t=>t.id===a))return;
+     if(!(p.main||[]).includes(a)&&p.side&&p.side!=='opd'&&ar.side&&ar.side!==p.side)return;const gap=S[id].coff-S[low.id].coff;if(gap<1)return;
+     let near=9;for(let z=1;z<9;z++)if([d-z,d+z].some(y=>y>0&&y<=r.D&&relief(r,y,u))){near=z;break}
+     const v=gap*20+near;if(v>bs){bs=v;best={d,u,a,i}}})}}
+  if(!best){skip.add(low.id);continue}
+  const{d,u,a,i}=best,E=r.asgE[d][opd.key]=r.asg[d][opd.key].map((x,j)=>((r.asgE[d][opd.key]||[])[j])||null);E[i]=a;used[u.key]=(used[u.key]||0)+1}}
+/* OPD is never left to one doctor: the doctor of an evening-only post (Triage) does the OPD morning instead,
+   and the OPD doctor who has the most C-Off takes that evening after OPD */
+function cover(r){const opd=r.units.find(u=>u.opdLike&&u.need>1);if(!opd)return;
+ const solo=r.units.filter(u=>!u.night&&!u.opdLike&&u.hours<=6&&u.eveAreas.length===1&&opd.eve.some(t=>t.id===u.eveAreas[0])),P={};r.people.forEach(p=>P[p.id]=p);
+ for(let d=(r.done||0)+1;d<=r.D;d++){if(shut(opd,holR(r,d)))continue;const L=r.asg[d][opd.key];
+  for(const u of solo){if(L.filter(Boolean).length>=2)break;const x=(r.asg[d][u.key]||[]).filter(Boolean);if(x.length!==1||mayNot(P[x[0]],opd,r.rules||{}))continue;
+   const a=u.eveAreas[0],ar=r.areas.find(z=>z.id===a)||{},E=r.asgE[d][opd.key]=L.map((id,i)=>((r.asgE[d][opd.key]||[])[i])||null);
+   let i=L.indexOf(null);if(i<0)i=L.length;L[i]=x[0];E[i]=null;r.asg[d][u.key]=[];(r.cov[d]=r.cov[d]||{})[u.key]=1;
+   const S=analyze(r).S;let best=-1,bs=-1e9;
+   L.forEach((id,j)=>{const p=id&&P[id];if(!p||E[j]||(ar.noYear||[]).includes(+p.year))return;const own=id===x[0];
+    if(!own&&(+p.h6>0||!evePick(p,opd).some(t=>t.id===a)))return;const v=S[id].coff*10+(own?1:0);if(v>bs){bs=v;best=j}});
+   if(best>=0)E[best]=a}}}
+function fillGaps(r){for(let d=1;d<=r.D;d++)r.units.forEach(u=>{const L=r.asg[d][u.key]||(r.asg[d][u.key]=[]);const want=u.opt||shut(u,holR(r,d))||((r.cov||{})[d]||{})[u.key]?0:u.need;
  for(let i=L.length-1;i>=0&&L.length>want;i--)if(!L[i])L.splice(i,1);while(L.length<want)L.push(null)})}
 const holR=(r,d)=>wd(r.month,d)===0||(r.hol||[]).includes(d);
 
@@ -421,7 +449,8 @@ function evenings(r,seed,keep,hold){
  const mayEve=(p,u,d)=>{const m=evePick(p,u),x=(over[p.id]||{})[d];return x&&!m.some(t=>t.id===x)?[...m,...u.eve.filter(t=>t.id===x)]:m};
  for(let d=1;d<=r.D;d++){const e={},used={},dayDoc={};E.push(e);
   const base={},want={};r.units.forEach(u=>(u.eveAreas||[]).forEach(a=>{const L=(r.asg[d][u.key]||[]);base[a]=(base[a]||0)+L.filter(Boolean).length;if(L.some(x=>!x))want[a]=1;if(handOver(r,d,u,a))dayDoc[a]={id:L.find(Boolean),u}}));
-  const free=(t,id)=>id&&(over[id]||{})[d]===t?true:dayDoc[t]?!used[dayDoc[t].u.key]&&okDay[dayDoc[t].u.key].has(d):r.short&&d>=(r.rs||99)&&!want[t]?false:(base[t]||0)<lim(t),take=(id,t)=>{if(dayDoc[t])used[dayDoc[t].u.key]=1;else base[t]=(base[t]||0)+1;given(id,t)};
+  const res={};opd.forEach(u=>(r.asg[d][u.key]||[]).forEach(id=>{const t=id&&(over[id]||{})[d];if(t&&!dayDoc[t]){res[id]=t;base[t]=(base[t]||0)+1}})); // a place already promised in an evening counts before anyone else takes it
+  const free=(t,id)=>id&&(over[id]||{})[d]===t?true:dayDoc[t]?!used[dayDoc[t].u.key]&&okDay[dayDoc[t].u.key].has(d):r.short&&d>=(r.rs||99)&&!want[t]?false:(base[t]||0)<lim(t),take=(id,t)=>{if(dayDoc[t])used[dayDoc[t].u.key]=1;else if(res[id]!==t)base[t]=(base[t]||0)+1;given(id,t)};
   opd.forEach(u=>{const L=r.asg[d][u.key]||[],out=e[u.key]=L.map(()=>null),docs=[];
    L.forEach((id,i)=>{if(!id)return;const k=kept(d,id),sk=skip[id].has(d);
     if(k!==undefined&&(d<=done||!sk&&(!k||hold||mayEve(P[id],u,d).some(t=>t.id===k)&&free(k,id)))){out[i]=k||null;if(k)take(id,k);return}
@@ -432,7 +461,7 @@ function evenings(r,seed,keep,hold){
      return[t.id,(cntE[x.id][t.id]||0)*6+(tot[t.id]||0)*.4+(p.side&&p.side!=='opd'&&a.side&&a.side!==p.side?22:0)+Math.max(0,(p.main||[]).indexOf(t.id))*4-(want[t.id]?40:0)+rnd()*2]}).filter(Boolean)]});
    let best=null,bs=1e9;const cur=[];
    const go=(k,c)=>{if(c>=bs)return;if(k===cand.length){bs=c;best=[...cur];return}
-    for(const[t,x]of opts[k]){if(t&&!free(t,cand[k].id))continue;const dk=t&&dayDoc[t]?dayDoc[t].u.key:null;if(dk)used[dk]=1;else if(t)base[t]=(base[t]||0)+1;cur.push(t);go(k+1,c+x+45);cur.pop();if(dk)used[dk]=0;else if(t)base[t]--}};
+    for(const[t,x]of opts[k]){if(t&&!free(t,cand[k].id))continue;const dk=t&&dayDoc[t]?dayDoc[t].u.key:null,add=t&&!dk&&res[cand[k].id]!==t;if(dk)used[dk]=1;else if(add)base[t]=(base[t]||0)+1;cur.push(t);go(k+1,c+x+45);cur.pop();if(dk)used[dk]=0;else if(add)base[t]--}};
    go(0,0);
    (best||[]).forEach((t,k)=>{const x=cand[k];out[x.i]=t;if(t)take(x.id,t)
     else{const S=[...skip[x.id]].filter(z=>z>d);if(S.length)skip[x.id].delete(S[S.length-1])}});
@@ -1303,7 +1332,7 @@ async function generate(mode){const m=st.month,md=cur(),old=md.res;
  let keepE=null;if(old&&(adj||dd)){keepE={};const same=!old.old&&!!old.short===bp.short;
   for(const d in K){if(+d<=dd){keepE[d]=K[d];continue}if(!adj)continue;const o=keepE[d]={};
    for(const id in K[d]){const p=person(id),q=old.people.find(x=>x.id===id),v=K[d][id];if(v||same&&p&&q&&(p.h6||0)===(q.h6||0))o[id]=v}}} // free evenings are planned again when the rule or the number asked for has changed
- const r=makeRoster(st,m,bp,sol,{seed,locks:keepL,keepE,done:dd,hs,rs,both:old&&old.both?JSON.parse(JSON.stringify(old.both)):{}});r.seed=seed;r.sig=sigOf(m);if(adj)r.adj=1;
+ const r=makeRoster(st,m,bp,sol,{seed,locks:keepL,keepE,done:dd,hs,rs,both:old&&old.both?JSON.parse(JSON.stringify(old.both)):{},cov:old&&old.cov?JSON.parse(JSON.stringify(Object.fromEntries(Object.entries(old.cov).filter(([d])=>+d<=dd)))):{}});r.seed=seed;r.sig=sigOf(m);if(adj)r.adj=1;
  const n=old&&adj?changes(old,r):0;cur().res=r;app.tab='roster';if(app.sub==='print')app.sub='day';save();render();scrollTo(0,0);
  const an=analyze(r);toast(adj?(n?`${plural(n,'duty','duties')} changed.`:'Nothing had to change.')+(an.gaps?` ${plural(an.gaps,'post')} empty.`:''):opdLow(r,an)?`${mName(m)} is filled. OPD has 1 doctor on ${plural(opdLow(r,an),'day')}.`:an.gaps?`${plural(an.gaps,'post')} could not be filled`:`${mName(m)} is filled`,old?'Undo':'',old?undoLast:null)}
 function changes(a,b){const f=r=>{const o={};for(let d=1;d<=r.D;d++)for(const k in r.asg[d])r.asg[d][k].forEach(id=>{if(id)o[d+'|'+id]=k});return o},x=f(a),y=f(b);return Object.keys({...x,...y}).filter(k=>x[k]!==y[k]).length}
