@@ -1,0 +1,1381 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Duty Roster Maker</title>
+<meta name="claude:search" content="Monthly duty roster maker for a hospital department. Add the doctors, choose areas and rules, and it fills day, night and OPD duties for the month with equal C-Off and equal nights. Shows a day board, a month table, one doctor's calendar and a rule check, and saves PDF, Word and Excel sheets. Also called a duty schedule, shift planner or rota.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;600;700&family=Source+Serif+4:opsz,wght@8..60,700&display=swap" rel="stylesheet">
+<style>
+/* VOICE calm and practical, for a resident with one free hand
+   IDEA the ward duty register: day posts on white, night posts on an indigo column
+   PICTURE the day board itself, every post of the day on one screen
+   COLOUR hospital blue band, white sheet, indigo nights, teal OPD, yellow C-Off, red only for trouble
+   TYPE Source Serif 4 titles, Public Sans text; LAYOUT blue band with month and four tabs, one action bar at the thumb */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e1520);--ink:light-dark(#142033,#e8edf5);--mut:light-dark(#54617a,#9fabbd);--card:light-dark(#f2f5f9,#18212f);--line:light-dark(#d6dce6,#2c3749);
+--band:light-dark(#1d4e89,#132c4e);--bandMut:light-dark(#cfe0f3,#a3bad8);--pri:light-dark(#1d4e89,#8ab8f2);--priInk:light-dark(#fff,#0d1829);--soft:light-dark(#e5eef9,#1d2d45);
+--night:light-dark(#ecebf8,#25233f);--nInk:light-dark(#3b3486,#cbc4f8);--nS:light-dark(#443c98,#5048ab);--opd:light-dark(#dff1ed,#17332f);--oInk:light-dark(#11564a,#92d8c8);--off:light-dark(#fdefc8,#3b3117);--fInk:light-dark(#664700,#f1d181);
+--warn:light-dark(#b3261e,#ff8f85);--warnBg:light-dark(#fdeae8,#3c1c1c);--amb:light-dark(#7d5200,#f2c566);--ambBg:light-dark(#fff3d6,#372c13);--ok:light-dark(#17633f,#82d5a9)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 "Public Sans",system-ui,sans-serif;overflow-x:clip;padding-bottom:calc(92px + env(safe-area-inset-bottom))}
+h1,h2,h3{font-family:"Source Serif 4",Georgia,serif;line-height:1.12;margin:0;text-wrap:balance;font-weight:700}h2{font-size:23px}h3{font-size:18px}
+p{margin:0}button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer;-webkit-tap-highlight-color:transparent}button:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:3px solid var(--pri);outline-offset:2px}.band :focus-visible,.tabs :focus-visible{outline-color:#fff;outline-offset:-3px}
+.wrap{max-width:1180px;margin:0 auto;padding-inline:max(16px,3vw)}
+.ic{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.mut{color:var(--mut)}.sm{font-size:14px}.xs{font-size:13px}.warnT{color:var(--warn)}.ambT{color:var(--amb)}.okT{color:var(--ok)}.nw{white-space:nowrap}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:0 16px;border-radius:12px;border:1px solid var(--line);background:var(--bg);font-weight:600;text-decoration:none;color:var(--ink)}
+.btn.p{background:var(--pri);color:var(--priInk);border-color:var(--pri)}.btn.w{width:100%}.btn.s{min-height:40px;padding:0 13px;font-size:15px;border-radius:10px}
+.btn.q{border-color:transparent;background:none;color:var(--pri);padding:0 8px}.btn.d{color:var(--warn)}
+input,select,textarea{min-height:46px;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:8px 12px;font-size:16px;width:100%}
+textarea{line-height:1.5}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+.band{background:var(--band);color:#fff}.band .wrap{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:58px}
+.band h1{font-size:clamp(20px,5.4vw,26px);white-space:nowrap}
+.mon{display:flex;align-items:center;background:rgba(255,255,255,.13);border-radius:12px}.mon button{background:none;border:0;color:#fff;min-height:44px;min-width:40px;display:grid;place-items:center;font-weight:600;border-radius:12px}.mon .mn{padding:0 2px;white-space:nowrap}
+.tabs{position:sticky;top:0;z-index:6;background:var(--band)}.tabs .wrap{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px}
+.tabs button{border:0;background:none;color:var(--bandMut);min-height:46px;font-weight:600;font-size:15px;border-bottom:3px solid transparent;padding:3px 2px 0}
+.tabs button[aria-selected=true]{color:#fff;border-color:#fff}
+main{padding-top:18px}
+
+.two{display:grid;gap:28px}@media(min-width:900px){.two{grid-template-columns:minmax(0,1.5fr) minmax(300px,1fr);align-items:start}}
+.fc{background:var(--soft);border-radius:18px;padding:16px}
+.fc .top{display:flex;gap:14px;align-items:center}.fc .big{font:700 46px/1 "Source Serif 4",Georgia,serif;color:var(--pri);white-space:nowrap}
+.bal{display:grid;gap:9px;margin-top:14px}.bal div{display:grid;grid-template-columns:7.6em minmax(0,1fr) auto;gap:10px;align-items:center;font-size:14px}
+.bal i{display:block;height:9px;border-radius:5px;background:light-dark(#fff,#0e1520);overflow:hidden}.bal i b{display:block;height:100%;border-radius:5px;background:var(--pri)}.bal .lo i b{background:light-dark(#d08a00,#f2c566)}
+.note{display:flex;gap:9px;align-items:flex-start;font-size:15px;margin-top:12px}.note .ic{margin-top:1px}
+.line{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:52px;border-bottom:1px solid var(--line)}
+.lb{width:100%;background:none;border-width:0 0 1px;text-align:left;padding:6px 0}
+.asd{order:-1}@media(min-width:900px){.asd{order:0}}
+.hd{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:24px 0 4px}
+.gh{font-size:14px;font-weight:600;color:var(--mut);padding:16px 0 2px}
+.pr{display:grid;grid-template-columns:42px minmax(0,1fr) 20px;gap:12px;align-items:center;width:100%;min-height:62px;padding:7px 0;border:0;border-bottom:1px solid var(--line);background:none;text-align:left}
+.pr b{display:block;font-size:17px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pr span.m{display:block;font-size:14px;color:var(--mut);line-height:1.35}.pr>.ic{color:var(--mut)}
+.yb{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:14px;background:var(--card);color:var(--mut)}
+.yb.y1{background:var(--soft);color:var(--pri)}.yb.y2{background:light-dark(#c3d8f1,#2b4a73);color:light-dark(#143c6c,#d6e7fc)}.yb.y3{background:var(--nS);color:#fff}
+.empty{background:var(--card);border-radius:18px;padding:34px 20px;text-align:center;display:grid;gap:10px;justify-items:center}
+
+.ov{position:fixed;inset:0;z-index:20;display:none;align-items:flex-end;justify-content:center;background:rgba(8,14,26,.55)}.ov.on{display:flex}
+.sheet{background:var(--bg);width:min(600px,100%);max-height:90vh;max-height:90dvh;border-radius:20px 20px 0 0;display:flex;flex-direction:column;overflow:hidden}
+.sh{display:flex;align-items:center;gap:6px;padding:12px 8px 10px 18px;border-bottom:1px solid var(--line)}.sh h2{flex:1;font-size:20px}
+.ib{border:0;background:none;width:44px;height:44px;display:grid;place-items:center;border-radius:12px;flex:none}
+.sb{overflow:auto;padding:6px 18px calc(18px + env(safe-area-inset-bottom));overscroll-behavior:contain}
+@media(min-width:760px){.ov{align-items:center}.sheet{border-radius:20px}}
+.f{display:block;padding:14px 0 0}.f>.l{display:block;font-weight:600;margin-bottom:7px}.f .l small,.sx small{display:block;font-weight:400;color:var(--mut);font-size:14px;line-height:1.35}
+.seg{display:flex;flex-wrap:wrap;gap:7px}.seg button,.ch{min-height:44px;padding:0 14px;border-radius:11px;border:1px solid var(--line);background:var(--bg);font-weight:600;font-size:15px}
+.seg button[aria-pressed=true],.ch[aria-pressed=true]{background:var(--pri);border-color:var(--pri);color:var(--priInk)}
+.ch b{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--priInk);color:var(--pri);font-size:13px;margin-right:7px}
+.sx{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:13px 0;border-bottom:1px solid var(--line)}.sx>span:first-child{font-weight:600}.sx.c{display:block}.sx.c .seg{margin-top:10px}.sx small b{font-weight:600;color:var(--ink)}
+.st{display:flex;align-items:center;border:1px solid var(--line);border-radius:12px;flex:none}.st button{width:44px;height:44px;border:0;background:none;font-size:22px;line-height:1;color:var(--pri);font-weight:600}.st output{min-width:44px;text-align:center;font-weight:700}
+.sw{position:relative;width:52px;height:32px;flex:none;border:0;border-radius:16px;background:light-dark(#c3cad5,#3a475b);padding:0}.sw::after{content:"";position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:#fff;transition:transform .15s}.sw[aria-checked=true]{background:var(--pri)}.sw[aria-checked=true]::after{transform:translateX(20px);background:light-dark(#fff,#0d1829)}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}.cal u{text-decoration:none;font-size:13px;color:var(--mut);text-align:center;padding-bottom:2px}
+.cal button{min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--bg);font-weight:600;padding:0}.cal .su{background:var(--card)}.cal button[aria-pressed=true]{background:var(--off);border-color:transparent;color:var(--fInk)}
+.slot{border:1px solid var(--line);border-radius:14px;padding:12px;margin-top:10px;display:grid;gap:10px}.slot.n{background:var(--night);border-color:transparent}.tm{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px;align-items:center}
+.ar{display:grid;grid-template-columns:52px minmax(0,1fr) 20px;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}.ar button.t{border:0;background:none;text-align:left;padding:0;display:block;width:100%}.ar.o{opacity:.55}.ar b{font-size:17px;font-weight:600;display:block}
+.hide{display:none}
+
+.stt{display:flex;align-items:center;gap:10px;width:100%;border:0;border-radius:14px;padding:12px 14px;text-align:left;font-weight:600;background:light-dark(#e2f2e9,#15301f);color:var(--ok);min-height:50px}.stt.amb{background:var(--ambBg);color:var(--amb)}.stt.bad{background:var(--warnBg);color:var(--warn)}.stt span{flex:1;line-height:1.3}.stt b{display:block;font-weight:600}.stt small{font-size:14px;font-weight:400}
+.stl{display:flex;align-items:center;gap:8px 12px;justify-content:space-between;background:var(--ambBg);color:var(--amb);border-radius:14px;padding:10px 10px 10px 14px;margin-bottom:10px;font-weight:600;font-size:15px}.stl .btn{border-color:transparent}
+.sub{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));background:var(--card);border-radius:13px;padding:4px;margin:12px 0}.sub button{border:0;background:none;min-height:40px;border-radius:10px;font-weight:600;font-size:15px;color:var(--mut);padding:0}.sub button[aria-selected=true]{background:var(--bg);color:var(--ink);box-shadow:0 1px 3px rgba(10,20,40,.2)}
+.strip{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:3px 0 6px;margin-inline:calc(-1*max(16px,3vw));padding-inline:max(16px,3vw)}.strip::-webkit-scrollbar{display:none}
+.dc{flex:none;width:47px;min-height:56px;border:1px solid var(--line);border-radius:13px;background:var(--bg);font-size:13px;color:var(--mut);padding:0;position:relative;line-height:1.2}.dc b{display:block;font-size:19px;color:var(--ink)}.dc.su{background:var(--card)}.dc.td{border:2px solid var(--pri)}
+.dc[aria-pressed=true]{background:var(--pri);border-color:var(--pri);color:var(--priInk)}.dc[aria-pressed=true] b{color:var(--priInk)}.dc.er::after{content:"";position:absolute;top:5px;right:5px;width:8px;height:8px;border-radius:50%;background:var(--warn)}
+.dh h2 small{font:400 14px 'Public Sans',system-ui,sans-serif;color:var(--mut);margin-left:8px}
+.dh{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:8px 0 6px}
+.bd{border:1px solid var(--line);border-radius:16px;overflow:hidden}.br{display:grid;grid-template-columns:minmax(76px,.8fr) minmax(0,1.38fr) minmax(0,1.04fr);border-top:1px solid var(--line)}.br:first-child{border-top:0}
+.br>div{padding:6px 8px;display:flex;flex-direction:column;justify-content:center}.br>.nt{background:var(--night)}.br.h>div{font-size:13px;color:var(--mut);padding:8px 10px;line-height:1.25}.br.h b{display:block;color:var(--ink);font-size:14px}.br.h .nt b{color:var(--nInk)}
+.br .a{font-weight:600;font-size:15px;line-height:1.2}.br.sd{background:var(--card)}.br.sd>div{grid-column:1/-1;padding:5px 10px;font-size:13px;font-weight:600;color:var(--mut)}
+.nm{display:block;width:100%;border:0;background:none;text-align:left;font-weight:600;font-size:16px;line-height:1.25;min-height:36px;padding:5px 0;border-radius:6px;overflow-wrap:anywhere}.nt .nm{color:var(--nInk)}.nm small{font-weight:400;font-size:13px;color:var(--mut)}
+.nm.gap{color:var(--warn)}.nm.bad{background:var(--warnBg);color:var(--warn);padding-inline:6px}.nm.pin::after{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:currentColor;margin-left:6px;vertical-align:middle;opacity:.7}
+.ex{font-size:14px;color:var(--oInk);font-weight:600;padding-bottom:4px}.cv{font-size:13px;color:var(--mut);padding-bottom:4px}
+.br.w{grid-template-columns:minmax(76px,.8fr) minmax(0,2.42fr)}.br.opd>div:last-child{background:var(--opd)}.br.off>div:last-child{background:var(--off);color:var(--fInk);font-weight:600;padding-block:10px}
+.pp{display:flex;flex-wrap:wrap;gap:2px 16px}.pp .nm{width:auto;color:var(--oInk)}
+.tw{overflow:auto;max-height:74vh;max-height:74dvh;border:1px solid var(--line);border-radius:14px;overscroll-behavior:contain}
+.mt{border-collapse:separate;border-spacing:0;font-size:14px;width:100%}.mt th,.mt td{border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:2px 7px;text-align:left;vertical-align:middle;height:38px;min-width:86px}
+.mt thead th{position:sticky;top:0;z-index:2;background:var(--card);font-size:13px;line-height:1.2;padding:7px;font-weight:600}.mt thead th small{display:block;font-weight:400;color:var(--mut)}
+.mt th.d{position:sticky;left:0;z-index:1;background:var(--bg);min-width:62px;white-space:nowrap;font-weight:600}.mt thead th.d{z-index:3;background:var(--card)}.mt td.n,.mt thead th.n{background:var(--night)}.mt tr.su th.d,.mt tr.su td:not(.n){background:var(--card)}
+.mt .nm{min-height:32px;font-size:14px;padding:3px 0}.mt td.c{color:var(--fInk);min-width:120px;font-size:13px}.mt.hl .nm:not(.me),.mt.hl td.c{opacity:.25}.mt .nm.me{background:var(--pri);color:var(--priInk);padding-inline:7px;opacity:1}.mt .ex{font-size:13px;padding:0}
+.flt{display:flex;gap:8px;margin-bottom:10px}.flt select{min-height:42px;padding-block:4px;font-size:15px;font-weight:600}
+.dcal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;margin:10px -10px}.dcal u{text-decoration:none;font-size:13px;color:var(--mut);text-align:center}
+.dy{border:0;border-radius:10px;min-height:60px;padding:4px 0;text-align:center;font-size:12px;line-height:1.2;white-space:nowrap;background:var(--card);color:var(--mut);font-weight:600;overflow:hidden}.dy b{display:block;font-size:13px;font-weight:600;margin-bottom:3px;opacity:.85}
+.dy{letter-spacing:-.025em}.dy b i{font-style:normal;margin-left:3px}
+@media(min-width:600px){.dcal{margin-inline:0}.dy{font-size:14px;min-height:70px}}
+.dy.D{background:light-dark(#d9e7f7,#203552);color:light-dark(#143c6c,#cfe2fa)}.dy.N{background:var(--nS);color:#fff}.dy.O{background:var(--opd);color:var(--oInk)}.dy.F{background:var(--off);color:var(--fInk)}.dy.bad{outline:3px solid var(--warn);outline-offset:-3px}
+.nums{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:12px 0}.nums div{font-size:13px;color:var(--mut);line-height:1.25}.nums b{display:block;font:700 27px/1.1 "Source Serif 4",Georgia,serif;color:var(--ink)}
+.ck{border-bottom:1px solid var(--line)}.ck>summary,.ck>div.r{display:grid;grid-template-columns:22px minmax(0,1fr) 18px;gap:10px;align-items:center;min-height:48px;padding:6px 0;list-style:none}.ck>summary{cursor:pointer}.ck>summary::-webkit-details-marker{display:none}.ck[open]>summary>.ic:last-child{transform:rotate(90deg)}
+.ck>summary.nk{grid-template-columns:minmax(0,1fr) 18px}.ck b{font-weight:600}.ck small{display:block;color:var(--mut);font-size:14px}.ck ul{margin:0 0 10px 32px;padding:0;list-style:none;display:grid;gap:2px}.ck li button{border:0;background:none;padding:6px 0;min-height:36px;color:var(--pri);font-weight:600;font-size:15px;text-align:left}
+.tt{width:100%;border-collapse:collapse;font-size:15px;margin-top:6px}.tt th,.tt td{padding:0 4px;height:46px;border-bottom:1px solid var(--line);text-align:right}.tt td{font-variant-numeric:tabular-nums}.tt th:first-child,.tt td:first-child{text-align:left;padding-left:0}.tt thead th{white-space:nowrap;font-size:13px;color:var(--mut);font-weight:600;height:40px;line-height:1.15}
+.tt td button{border:0;background:none;font-weight:600;padding:0;min-height:44px;text-align:left;color:var(--ink);overflow-wrap:anywhere}.tt .hf{display:block;font-size:12px;line-height:1.1;color:var(--mut);white-space:nowrap}.tt .wd{display:none}@media(min-width:760px){.tt .wd{display:table-cell}}
+.files{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin-bottom:12px}
+.a4{display:block;width:100%;height:auto;background:#fff;border:1px solid var(--line);border-radius:6px;margin-bottom:14px;font-family:Arial,Helvetica,sans-serif;color-scheme:light}
+.zoom .a4{width:1000px}.zoom{overflow:auto}
+
+.pk{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;width:100%;min-height:54px;padding:7px 0;border:0;border-bottom:1px solid var(--line);background:none;text-align:left}.pk b{font-weight:600;font-size:16px}.pk span{font-size:14px;color:var(--mut);display:block;line-height:1.3}.pk em{font-style:normal;font-size:14px;font-weight:600;text-align:right}
+.op{display:grid;grid-template-columns:26px minmax(0,1fr);gap:12px;align-items:center;width:100%;border:1px solid var(--line);border-radius:14px;background:var(--bg);padding:13px 14px;text-align:left;margin-top:10px;text-decoration:none;color:var(--ink)}.op b{display:block;font-weight:600;color:var(--ink);font-size:16px}.op span{font-size:14px;color:var(--mut);display:block;line-height:1.35}.op .ic{color:var(--pri);width:24px;height:24px}.op.p{border:2px solid var(--pri)}
+.act{position:fixed;inset:auto 0 0 0;z-index:8;background:var(--bg);border-top:1px solid var(--line);padding:9px 0 calc(9px + env(safe-area-inset-bottom))}.act .wrap{display:flex;gap:9px}.act .btn{min-height:50px}.act .p{flex:1;font-size:17px;padding:0 6px;white-space:nowrap}@media(max-width:380px){.act .p{font-size:16px}.act .btn:not(.p){padding:0 13px}.dy{letter-spacing:-.03em}}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom));z-index:30;background:light-dark(#1a2638,#e9eef6);color:light-dark(#fff,#111b2a);border-radius:14px;padding:6px 8px 6px 16px;display:none;align-items:center;gap:10px;width:max-content;max-width:calc(100vw - 28px);font-size:15px;min-height:48px;box-shadow:0 8px 26px rgba(5,12,26,.35)}.toast.on{display:flex}.toast:not(:has(button)){padding-right:16px}.toast button{border:0;background:none;color:light-dark(#a9ccf6,#1d4e89);font-weight:700;min-height:40px;padding:0 10px;white-space:nowrap}
+.pbar{height:10px;border-radius:5px;background:var(--card);overflow:hidden;width:100%}.pbar i{display:block;height:100%;width:3%;background:var(--pri);border-radius:5px;transition:width .25s}
+.how{padding-left:20px;margin:8px 0 0}.how li{margin:6px 0}
+</style>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1d4e89"><meta name="mobile-web-app-capable" content="yes">
+<link rel="icon" href="icons/favicon-48.png"><link rel="apple-touch-icon" href="icons/apple-180.png">
+<script>
+{
+let v='';try{v=localStorage.getItem('dutyRoster.view')||''}catch(e){}
+if(v==='desk'){document.querySelector('meta[name=viewport]').content='width=1000, initial-scale='+Math.min(1,screen.width/1000).toFixed(3);document.documentElement.classList.add('desk')}
+}
+</script>
+<style>
+.vw,.ins{border:0;border-radius:12px;background:rgba(255,255,255,.13);color:#fff;min-height:44px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:6px;padding:0 10px}
+.vw{font-size:12px;flex-direction:column;gap:1px;line-height:1.1;min-width:54px}
+.band .wrap>.right{display:flex;align-items:center;gap:7px;min-width:0}
+.desk .vw{flex-direction:row;gap:12px;font-size:26px;min-height:72px;padding:0 22px}.desk .vw .ic{width:32px;height:32px}
+.ins{display:none;position:fixed;right:12px;bottom:calc(86px + env(safe-area-inset-bottom));z-index:9;background:#1d4e89;padding:0 18px;box-shadow:0 4px 16px rgba(0,0,0,.35)}
+.ins.on{display:flex}
+@media(max-width:400px){.band h1{font-size:19px}.band .wrap{gap:6px;padding-inline:10px}.band .mon button{min-width:34px}.vw{min-width:48px;padding:0 6px}}
+@media(min-width:1100px) and (hover:hover){.vw{display:none}}
+</style>
+</head><body>
+<header class="band"><div class="wrap"><h1>Duty Roster</h1><div class="mon"><button data-a="month" data-k="-1" aria-label="Previous month"><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M12 4.500 6.500 10l5.500 5.500"/></svg></button><button class="mn" id="mn" data-a="pickMonth">Month</button><button data-a="month" data-k="1" aria-label="Next month"><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="m8 4.500 5.500 5.500L8 15.500"/></svg></button></div></div></header>
+<nav class="tabs"><div class="wrap" role="tablist"><button role="tab" data-a="tab" data-v="staff" aria-selected="false">1 Staff</button><button role="tab" data-a="tab" data-v="areas" aria-selected="false">2 Areas</button><button role="tab" data-a="tab" data-v="rules" aria-selected="false">3 Rules</button><button role="tab" data-a="tab" data-v="roster" aria-selected="false">4 Roster</button></div></nav>
+<main class="wrap" id="view"></main>
+<div class="act"><div class="wrap" id="act"></div></div>
+<div class="ov" id="ov"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="shT"><div class="sh"><h2 id="shT" tabindex="-1" style="outline:0"></h2><span id="shN" style="display:flex"></span><button class="ib" data-a="close" aria-label="Close"><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15"/></svg></button></div><div class="sb"></div></div></div>
+<div class="ov" id="busy"></div>
+<div class="toast" id="toast" role="status"></div>
+<script>
+/* stand-alone app: ordinary file saving, offline use, view switch, install */
+window.claude={use:async n=>n==='downloads'?{save:async({filename,data})=>{const u=URL.createObjectURL(data),a=document.createElement('a');a.href=u;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000)}}:null};
+{
+const desk=document.documentElement.classList.contains('desk');
+const mon=document.querySelector('.band .mon'),right=document.createElement('div');right.className='right';mon.before(right);right.append(mon);
+const b=document.createElement('button');b.type='button';b.className='vw';
+b.setAttribute('aria-label',desk?'Switch to mobile view':'Switch to desktop view');
+b.innerHTML='<svg class="ic" viewBox="0 0 20 20" aria-hidden="true">'+(desk?'<rect x="6" y="2.5" width="8" height="15" rx="2"/><path d="M9 15h2"/>':'<rect x="2.5" y="3.500" width="15" height="10" rx="1.500"/><path d="M7 17h6M10 13.500V17"/>')+'</svg><span>'+(desk?'Mobile view':'Desktop')+'</span>';
+b.onclick=()=>{try{localStorage.setItem('dutyRoster.view',desk?'':'desk')}catch(e){}location.reload()};
+right.append(b);
+const i=document.createElement('button');i.type='button';i.className='ins';i.textContent='Install app';document.body.append(i);
+let ev=null;addEventListener('beforeinstallprompt',e=>{e.preventDefault();ev=e;i.classList.add('on')});
+i.onclick=()=>{if(!ev)return;ev.prompt();ev=null;i.classList.remove('on')};
+addEventListener('appinstalled',()=>i.classList.remove('on'));
+if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
+try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
+}
+</script>
+<script>
+{
+/* ---------- dates, times, names ---------- */
+const WD=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+const MON=['January','February','March','April','May','June','July','August','September','October','November','December'];
+const YR=['','1st year','2nd year','3rd year'],YS=['','1st','2nd','3rd'];
+const uid=()=>Math.random().toString(36).slice(2,9);
+const tm=t=>{const[h,m]=String(t||'0:0').split(':').map(Number);return(h||0)*60+(m||0)};
+const isNight=s=>tm(s.end)<=tm(s.start)||tm(s.start)>=18*60;
+const isEve=s=>!isNight(s)&&tm(s.start)>=12*60;
+const hrs=s=>{const d=(tm(s.end)-tm(s.start)+1440)%1440;return(d||1440)/60};
+const fmt=t=>{const m=tm(t);let h=Math.floor(m/60);const mi=m%60,ap=h<12?'am':'pm';h=h%12||12;return h+(mi?':'+String(mi).padStart(2,'0'):'')+ap};
+const ym=m=>m.split('-').map(Number);
+const daysIn=m=>{const[y,mo]=ym(m);return new Date(y,mo,0).getDate()};
+const wd=(m,d)=>{const[y,mo]=ym(m);return new Date(y,mo-1,d).getDay()};
+const mName=m=>{const[y,mo]=ym(m);return MON[mo-1]+' '+y};
+const mShort=m=>MON[ym(m)[1]-1].slice(0,3);
+const addMonth=(m,k)=>{const[y,mo]=ym(m),t=new Date(y,mo-1+k,1);return t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0')};
+const monthOf=t=>t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0');
+const shortA=n=>String(n||'').trim().split(/[\s,+&/]+/)[0]||'?';
+const listAnd=a=>a.length<2?a.join(''):a.slice(0,-1).join(', ')+' and '+a[a.length-1];
+const plural=(n,w,ws)=>n+' '+(n===1?w:ws||w+'s');
+const hv=x=>{const f=Math.floor(x+.01);return x-f>.25?(f||'')+'½':''+f}; // 3.5 is written 3½
+
+/* ---------- starting settings ---------- */
+const SAMPLE=['Dr. Aarav','Dr. Priya','Dr. Rohan','Dr. Sneha','Dr. Vikram','Dr. Ananya','Dr. Karan','Dr. Meera','Dr. Arjun','Dr. Isha','Dr. Nikhil','Dr. Pooja','Dr. Rahul','Dr. Kavya','Dr. Aditya','Dr. Neha'];
+const SIDES=()=>[{id:'apc',name:'APC building'},{id:'nur',name:'Nursery side'}];
+const prefFor=n=>{n=n.toLowerCase();return/picu|nursery/.test(n)?[3]:/triage|periphery|ward|hdu/.test(n)?[1,2]:[]};
+function defaults(now){
+ const S=(label,start,end,note='')=>({id:uid(),label,start,end,need:1,note,mode:'req'});
+ const MEN=()=>[S('Morning','08:00','14:00'),S('Evening','14:00','20:00'),S('Night','20:00','08:00')];
+ const areas=[
+  {name:'Nursery',side:'nur',slots:MEN()},
+  {name:'Periphery, LR, OT calls',side:'nur',slots:MEN()},
+  {name:'Ward',side:'nur',slots:[{...S('Morning (HS)','08:00','14:00','Resident 08–10 am'),mode:'no',cover:'HS'},S('Evening','14:00','20:00'),S('Night','20:00','08:00')]},
+  {name:'HDU + Observation Ward',side:'apc',slots:MEN()},
+  {name:'PICU',side:'apc',slots:MEN()},
+  {name:'Triage & Obs Room',side:'apc',slots:MEN().map((x,i)=>i?x:{...x,mode:'hol',cover:'HDU morning / HS'})},
+  {name:'OPD',side:'',slots:[{...S('Morning','08:00','14:00'),need:2,max:4,skipHol:true}],opd:true}
+ ].map(a=>({id:uid(),on:true,linkME:true,eveningTo:[],pref:prefFor(a.name),noYear:/nursery|picu/i.test(a.name)?[1]:[],eveMax:/nursery|picu|^ward/i.test(a.name)?1:2,opd:false,half:true,...a}));
+ areas[6].eveningTo=areas.slice(0,6).map(a=>a.id);
+ const k=(a,s)=>areas[a].id+':'+areas[a].slots[s].id;
+ const id=i=>areas[i].id,mains=[[4],[0],[3,5],[1,0],[5,3],[1]];
+ return{v:3,rv:4,month:monthOf(now),title:'Duty Roster – Pediatrics Department, GMSH-16, Chd',sides:SIDES(),
+  people:SAMPLE.map((n,i)=>({id:uid(),name:n,year:i<4?3:i%2+1,side:i<2?'opd':i<8?'apc':i<14?'nur':'',main:i<2?mains[i].map(id):[],noNight:false,h6:0})),
+  sample:true,areas,links:[{a:k(1,1),b:k(2,1)},{a:k(1,2),b:k(2,2)}],
+  rules:{nightBlock:6,maxRuns:0,coff:4,opdNights:5,outside:null,maxConsec:6,half:'auto',swap:6},months:{},seed:1};
+}
+/* 24 Dec 2026: OPD has 2 to 4 doctors, and the half C-Off rule came in */
+function ruleUpdate(s){
+ if(!(s.rv>=2)){s.rv=2;s.areas.forEach(a=>{if(a.opd==null)a.opd=/opd/i.test(a.name)||!!(a.eveningTo||[]).length;if(a.opd)a.slots.forEach(x=>{if(+x.max>4)x.max=Math.max(4,+x.need||1)})})}
+ if(s.rv<3){s.rv=3;s.areas.forEach(a=>{if(/triage/i.test(a.name))a.slots.forEach(x=>{if(!isNight(x)&&tm(x.start)<720&&x.mode==='no'){x.mode='hol';if(!x.cover)x.cover='HS'}})})} // a resident in Triage morning on Sundays and holidays
+ if(s.rv<4){s.rv=4;if(s.rules.swap==null||+s.rules.swap===8)s.rules.swap=6} // evenings alone: 8 became 6
+ (s.people||[]).forEach(p=>p.h6=Math.max(0,+p.h6||0)); // 6-hour duties are 0 unless a number is given
+ s.areas.forEach(a=>{a.opd=!!a.opd;a.half=a.half!==false});if(!['auto','on','off'].includes(s.rules.half))s.rules.half='auto';return s}
+/* earlier versions kept one roster and one list of off days for whatever month was open */
+function migrate2(s){
+ if(!s||!s.areas)return null;s=JSON.parse(JSON.stringify(s));
+ if(!s.sides){s.sides=SIDES();
+  s.areas.forEach(a=>{const n=a.name.toLowerCase();a.side=/hdu|picu|triage/.test(n)?'apc':/nursery|periphery|ward/.test(n)?'nur':'';
+   if(/triage/.test(n)&&a.slots.length===1)a.slots.push({id:uid(),label:'Evening',start:'14:00',end:'20:00',need:1,note:'',mode:'req'},{id:uid(),label:'Night',start:'20:00',end:'08:00',need:1,note:'',mode:'req'})});
+  const o=s.areas.find(a=>/opd/i.test(a.name));if(o)o.eveningTo=s.areas.filter(a=>a.side).map(a=>a.id)}
+ s.rules=s.rules||{};
+ if(!s.v10)s.areas.forEach(a=>{if(/^ward/i.test(a.name))a.eveMax=1});
+ if(!s.v9)s.rules.outside='';
+ if(!s.v7)s.areas.forEach(a=>{if(!a.noYear)a.noYear=/nursery|picu/i.test(a.name)?[1]:[]});
+ if(!s.v6)s.areas.forEach(a=>{if(a.eveMax==null)a.eveMax=/nursery|picu/i.test(a.name)?1:2;if(/opd/i.test(a.name))a.slots.forEach(x=>{if(!isNight(x)&&tm(x.start)<720)x.skipHol=true})});
+ if(!s.opd25){if(s.rules.coff==null)s.rules.coff=4;const o=s.areas.find(a=>/opd/i.test(a.name)),m=o&&o.slots.find(x=>!isNight(x)&&tm(x.start)<720);if(m){m.need=Math.max(2,+m.need||1);m.max=Math.max(5,+m.max||0)}}
+ if(!s.nb5&&(+s.rules.nightBlock||0)<5)s.rules.nightBlock=6;
+ s.links=s.links||[];
+ if(!s.wardEve){const pe=s.areas.find(a=>/periphery/i.test(a.name)),wa=s.areas.find(a=>/^ward/i.test(a.name)),ev=a=>a&&a.slots.find(isEve);
+  if(ev(pe)&&ev(wa)){const k1=pe.id+':'+ev(pe).id,k2=wa.id+':'+ev(wa).id;if(!s.links.some(l=>(l.a===k1&&l.b===k2)||(l.a===k2&&l.b===k1)))s.links.unshift({a:k1,b:k2})}}
+ s.areas.forEach(a=>{a.side=a.side||'';a.eveningTo=a.eveningTo||[];a.pref=a.pref||prefFor(a.name);a.noYear=a.noYear||[];if(a.eveMax==null)a.eveMax=2;a.eveMax=+a.eveMax||1;
+  a.slots.forEach(x=>{if(!x.mode){x.mode='req';const n=a.name.toLowerCase();if(!isNight(x)&&tm(x.start)<720){if(/triage/.test(n)){x.mode='no';x.cover='HDU morning / HS'}else if(/^ward/.test(n)){x.mode='no';x.cover='HS'}}}x.need=Math.max(1,+x.need||1)})});
+ const areaBy=t=>(s.areas.find(a=>a.name.toLowerCase().startsWith(t.trim().toLowerCase()))||{}).id;
+ const num=(v,d)=>v===''||v==null||isNaN(+v)?d:+v;
+ const month=s.month||monthOf(new Date()),offs={};
+ const people=(s.people||[]).map(p=>{if((p.offs||[]).length)offs[p.id]=[...p.offs];
+  return{id:p.id||uid(),name:p.name||'',year:+p.year||0,side:p.side||'',main:(p.main?String(p.main).split(' + ').map(areaBy):[]).filter(Boolean),noNight:!!p.noNight,h6:p.h6===''||p.h6==null?null:Math.max(0,+p.h6||0)}});
+ const t={v:3,month,title:s.title||'Duty Roster',sides:s.sides,people,sample:!!s.sample,areas:s.areas,links:s.links,
+  rules:{nightBlock:Math.min(15,Math.max(5,num(s.rules.nightBlock,6))),maxRuns:num(s.rules.maxRuns,0),coff:num(s.rules.coff,4),opdNights:num(s.rules.opdNights,5),outside:num(s.rules.outside,null),maxConsec:Math.max(2,num(s.rules.maxConsec,6))},
+  months:{},seed:+s.seed||1};
+ ruleUpdate(t);t.months[month]={hol:[...(s.hol||[])],offs,res:null};
+ try{if(s.res&&s.res.asg&&s.res.units){const r=oldRoster(t,s.res,people),rm=r.month;(t.months[rm]=t.months[rm]||{hol:[...r.hol],offs:{},res:null}).res=r}}catch(e){}
+ return t}
+/* a roster from the earlier version, readable by this one */
+function oldRoster(t,r,people){
+ if(!r.cols.length||r.cols.some(c=>!c.aid))throw 0;
+ const now=snapAreas(t),areas=[];r.cols.forEach(c=>{if(areas.some(a=>a.id===c.aid))return;const q=now.find(a=>a.id===c.aid);areas.push(q?{...q,name:c.area}:{id:c.aid,name:c.area,side:(t.sides.find(x=>x.name===c.side)||{}).id||'',eveMax:2,noYear:[],pref:[]})});
+ const units=r.units.map(u=>{const g=[];r.cols.filter(c=>c.unit===u.key).forEach(c=>{const l=g.find(x=>x.a===c.aid);l?l.l.push(c):g.push({a:c.aid,n:c.area,l:[c]})});if(!g.length)throw 0;
+  const eve=u.eve||[],lab=l=>u.night?'night':l.map(c=>c.label.replace(/\s*\(.*\)/,'')).join(' + ').replace('Morning + Evening','day').toLowerCase();
+  return{...u,sides:u.sides||[],pref:u.pref||[],noYear:u.noYear||[],areas:g.map(x=>x.a),eveAreas:u.night?[]:g.filter(x=>x.l.some(c=>c.eve)).map(x=>x.a),eve,opdLike:!u.night&&!!eve.length,half:!u.night&&u.hours<=6&&!eve.length,
+   short:g.every(x=>lab(x.l)===lab(g[0].l))?g.map(x=>shortA(x.n)).join(' + ')+' '+lab(g[0].l):shortA(g[0].n)+' '+(u.night?'night':'day')+(g.length>1?' + '+g.slice(1).map(x=>shortA(x.n)).join(' + '):'')}});
+ return{v:3,old:1,month:r.month,title:r.title||t.title,D:r.D||daysIn(r.month),units,cols:r.cols,areas,sides:t.sides.map(x=>({...x})),rules:{...t.rules},hol:[...(r.hol||[])],
+  people:r.people.map(p=>({id:p.id,name:p.name,year:+p.year||0,side:p.side||'',main:p.mi||[],noNight:!!(people.find(x=>x.id===p.id)||{}).noNight,h6:p.h6===''||p.h6==null?null:+p.h6,offs:p.offs||[]})),asg:r.asg,asgE:r.asgE||[null],locks:{}}}
+const snapAreas=st=>st.areas.map(a=>({id:a.id,name:a.name,side:a.side||'',eveMax:+a.eveMax||1,noYear:[...(a.noYear||[])],pref:[...(a.pref||[])]}));
+const blankMonth=()=>({hol:[],offs:{},res:null});
+const monthData=(st,m)=>st.months[m]||(st.months[m]=blankMonth());
+
+/* ---------- posts: shifts that always go to one person ---------- */
+function buildUnits(st){
+ const par={},find=k=>par[k]===k?k:(par[k]=find(par[k])),uni=(a,b)=>{if(par[a]&&par[b])par[find(a)]=find(b)};
+ const sl=[],ext=[],on=st.areas.filter(a=>a.on),mode=s=>s.mode||'req';
+ on.forEach(a=>a.slots.forEach(s=>{if(mode(s)==='no')return;const k=a.id+':'+s.id;if(mode(s)==='hol'&&a.linkME&&!isNight(s)){const w=a.slots.find(z=>!isNight(z)&&mode(z)==='req');if(w){ext.push([k,a.id+':'+w.id,s]);return}}par[k]=k;sl.push({k,a,s})}));
+ on.filter(a=>a.linkME).forEach(a=>{const d=a.slots.filter(s=>!isNight(s)&&mode(s)==='req');for(let i=1;i<d.length;i++)uni(a.id+':'+d[0].id,a.id+':'+d[i].id)});
+ (st.links||[]).forEach(l=>uni(l.a,l.b));
+ const m={},order=[];
+ sl.forEach(o=>{const r=find(o.k);let u=m[r];if(!u){u=m[r]={key:r,slots:[],night:false,need:1,opt:true,sh:true,oh:true,hs:[],hh:0,max:0,tk:new Set(),hours:0};order.push(u)}
+  u.slots.push(o);u.sh=u.sh&&!!o.s.skipHol;u.oh=u.oh&&mode(o.s)==='hol';u.opt=u.opt&&mode(o.s)==='spare';u.night=u.night||isNight(o.s);u.need=Math.max(u.need,+o.s.need||1);u.max=Math.max(u.max,+o.s.max||0,u.need);
+  const tk=o.s.start+'-'+o.s.end;if(!u.tk.has(tk)){u.tk.add(tk);u.hours+=hrs(o.s)}});
+ ext.forEach(([k,w,s])=>{const u=m[find(w)];u.hs.push(k);u.hh=(u.hh||u.hours)+(u.tk.has(s.start+'-'+s.end)?0:hrs(s))}); // the same doctor also takes this shift on Sundays and holidays
+ return order.map(u=>{
+  const g=[];u.slots.forEach(o=>{const l=g.find(x=>x.a===o.a);l?l.l.push(o.s):g.push({a:o.a,l:[o.s]})});
+  const eve=u.night?[]:[...new Set(g.flatMap(x=>x.a.eveningTo||[]))].map(id=>on.find(a=>a.id===id)).filter(Boolean).map(a=>({id:a.id,name:a.name,side:a.side||''}));
+  const eveAreas=g.filter(x=>x.l.some(isEve)).map(x=>x.a.id);
+  const only=u.night?'Night':null,lab=l=>only||l.map(s=>s.label.replace(/\s*\(.*\)/,'')).join(' + ');
+  const same=g.every(x=>lab(x.l)===lab(g[0].l));
+  return{key:u.key,night:u.night,need:u.need,max:u.night?u.need:u.max,opt:u.opt,skipHol:u.sh,onlyHol:u.oh,hs:u.hs,hh:u.hh,eve,eveAreas,opdLike:!u.night&&g.some(x=>x.a.opd||(x.a.eveningTo||[]).length),hf:!u.night&&u.hours<=6&&g.every(x=>x.a.half!==false),hours:u.hours,half:!u.night&&u.hours<=6&&!eve.length,
+   sides:[...new Set(g.map(x=>x.a.side).filter(Boolean))],pref:[...new Set(g.flatMap(x=>x.a.pref||[]))],noYear:[...new Set(g.flatMap(x=>x.a.noYear||[]))],
+   areas:g.map(x=>x.a.id),slotKeys:u.slots.map(o=>o.k),
+   name:g.map(x=>x.a.name+' '+x.l.map(s=>s.label).join('+')).join(' / '),
+   short:same?g.map(x=>shortA(x.a.name)).join(' + ')+' '+lab(g[0].l).replace('Morning + Evening','day').replace(/^Night$/,'night').replace(/^Evening$/,'evening').replace(/^Morning$/,'morning'):shortA(g[0].a.name)+' '+(u.night?'night':'day')+(g.length>1?' + '+g.slice(1).map(x=>shortA(x.a.name)).join(' + '):'')};
+ })}
+function buildCols(st,units){const cols=[];
+ st.areas.filter(a=>a.on).forEach(a=>a.slots.forEach(s=>{const k=a.id+':'+s.id,u=units.find(u=>u.slotKeys.includes(k));
+  cols.push({cover:(s.mode||'req')!=='req'?(s.cover||'Not posted'):'',hu:(units.find(u=>(u.hs||[]).includes(k))||{}).key||null,side:(st.sides.find(x=>x.id===a.side)||{}).name||'',aid:a.id,eve:isEve(s),area:a.name,label:s.label,time:fmt(s.start)+'–'+fmt(s.end),note:s.note||'',night:isNight(s),unit:u?u.key:null})}));
+ return cols}
+
+/* ---------- who may go where ---------- */
+const yrOk=(p,u)=>!(p.year&&(u.noYear||[]).includes(+p.year));
+const isCommon=u=>!(u.sides&&u.sides.length);
+const inMain=(p,u)=>(p.main||[]).findIndex(a=>u.areas.includes(a));
+function crosses(p,u){if(isCommon(u)||!p.side)return false;if(p.side==='opd')return!u.night;return!u.sides.every(x=>x===p.side)}
+function opdNightOk(p,u){const m=p.main||[];if(m.length)return u.areas.some(a=>m.includes(a));return!p.year||!u.pref.length||u.pref.includes(+p.year)}
+function mayNot(p,u,rules){ // reason a doctor can never hold this post, or ''
+ if(!yrOk(p,u))return YR[p.year]+'s are never posted here';
+ if(u.night&&p.noNight)return'Marked “No nights”';
+ if(u.night&&p.side==='opd'){if(!(+rules.opdNights>0))return'Mainly OPD: no nights';if(!opdNightOk(p,u))return'Mainly OPD: nights only in '+((p.main||[]).length?'the main area':'areas preferred for the year')}
+ if(rules.outside===0&&crosses(p,u))return'Stays in own building';
+ return''}
+
+const shut=(u,h)=>h?u.skipHol:u.onlyHol;
+/* on a Sunday or holiday this doctor also has the morning */
+const longDay=(r,u,d)=>!!u.hh&&holR(r,d)&&d>=(r.hs||1);
+const shortD=(r,u,d)=>longDay(r,u,d)?u.short.replace(/ evening$/,' day'):u.short;
+
+/* ---------- the half C-Off rule ---------- */
+/* full free days for each doctor when every post is filled and OPD has its smallest number */
+function monthLoad(st,month,days){
+ const units=buildUnits(st).filter(u=>!u.opt),D=daysIn(month),md=monthData(st,month),NB=+st.rules.nightBlock||6,P=st.people.filter(p=>p.name.trim()),n=P.length,H=d=>wd(month,d)===0||md.hol.includes(d);
+ let work=0;for(let d=1;d<=D;d++)units.forEach(u=>{if(!shut(u,H(d)))work+=u.need*(u.night?1+1/NB:1)});
+ const all=days||n*D,N=all/D,rq=P.map(p=>(md.offs[p.id]||[]).filter(d=>d<=D).length).sort((a,b)=>b-a);
+ let free=all-work,m=N,level=N?free/N:0;for(const k of rq){if(k<=level||m<2)break;free-=k;m--;level=free/m} // a long leave does not make days for the others
+ return{units,D,H,NB,P,n,work,share:N?(all-work)/N:0,level}}
+const offGoal=ru=>+ru.coff||4;
+/* too few doctors for that many full days off each: one doctor in each area in the evening, and a day with one shift can count as half */
+function isShort(st,month,days){const h=st.rules.half||'auto';return h==='auto'?monthLoad(st,month,days).level<offGoal(st.rules)-.02:h==='on'}
+const shortView=st=>({...st,one:1});
+
+/* ---------- turn the settings into a problem for the solver ---------- */
+function buildProblem(st0,month,o={}){
+ const D0=daysIn(month),all=[...st0.people.filter(p=>p.name.trim()),...(o.gone||[])].reduce((t,p)=>{const s=(o.span||{})[p.id];return t+(s?Math.max(0,s[1]-s[0]+1):D0)},0);
+ const short=isShort(st0,month,all),st=short?shortView(st0):st0;
+ const units=buildUnits(st),D=D0,md=monthData(st,month),ru=st.rules,span=o.span||{},people=[...st.people.filter(p=>p.name.trim()),...(o.gone||[])];
+ const hol=[0];for(let d=1;d<=D;d++)hol[d]=wd(month,d)===0||md.hol.includes(d)?1:0;
+ const TC=+ru.coff||0,NB=+ru.nightBlock||6;
+ const eveCap=u=>{if(short)return 1;const c=u.eveAreas.map(id=>+((st.areas.find(a=>a.id===id)||{}).eveMax??2));return c.length?Math.min(...c):9};
+ const U=units.map(u=>({night:u.night,need:u.need,cap:u.night||u.opt?u.need:u.opdLike?Math.max(u.need,u.max):TC?Math.max(u.need,Math.min(Math.max(u.need+1,u.max),eveCap(u))):u.need,
+  opt:u.opt,skipHol:u.skipHol,opdLike:u.opdLike,half:u.half,hf:u.hf,hx:u.hh>6?1:0,onlyHol:u.onlyHol,gapCost:u.night?6200:6000,gapLess:u.opdLike&&u.need>1?3500:0,extraCost:u.opt?2:u.opdLike?1.5:6}));
+ const prev=lastMonthTail(st,month,units);
+ const pc=prev.coff,avg=pc?Object.values(pc).reduce((a,b)=>a+b,0)/Math.max(1,Object.values(pc).length):0;
+ const P=people.map(p=>{const[from,to]=span[p.id]||[1,D],idle=[];for(let d=1;d<=D;d++)if(d<from||d>to)idle.push(d);
+  const opd=p.side==='opd',never=units.map(u=>mayNot(p,u,{...ru,outside:null})?1:0),cross=units.map(u=>crosses(p,u)?1:0);
+  const like=units.map(u=>{const i=inMain(p,u),has=(p.main||[]).length>0;let c;
+   if(opd)c=u.opdLike?0:u.night?0:i>=0?6:has?700:16;
+   else if(u.opdLike||isCommon(u))c=has?7:3;
+   else c=!has?0:i>=0?[0,3,5,6][Math.min(i,3)]:+p.year===3?60:12; // outside the chosen areas: 1st and 2nd years first, 3rd years last
+   if(p.year&&u.pref.length&&!u.pref.includes(+p.year)&&i<0&&!u.opdLike)c+=8;return c});
+  const back=pc&&pc[p.id]!=null?Math.max(-1,Math.min(1,avg-pc[p.id]))*.06:0;
+  return{id:p.id,never,cross,like,away:opd||!(p.main||[]).length?null:units.map(u=>!u.opdLike&&inMain(p,u)<0?1:0),opdDay:opd?units.map(u=>!u.opdLike&&!u.night?450:0):null,offs:(md.offs[p.id]||[]).filter(d=>d<=D),idle,maxNights:p.noNight||to<D?0:opd?(+ru.opdNights||0):99,avail:(()=>{if(idle.length)return 1-idle.length/D;const k=(md.offs[p.id]||[]).filter(d=>d<=D).length;return k>Math.max(4,TC)?(D-k+TC)/D:1})(),maxRuns:opd?1:(+ru.maxRuns||2),
+   coPri:1+(+p.year===3?.12:0)+back,h6:+p.h6||0,full:(o.full||{})[p.id]||null,crossMax:ru.outside==null?null:+ru.outside,prev:prev.p[p.id]||null}});
+ let tc=TC;if(!tc){let need=0;for(let d=1;d<=D;d++)units.forEach(u=>{if(!u.opt&&!shut(u,hol[d]))need+=u.need*(u.night?1+1/NB:1)});tc=Math.max(1,Math.ceil((people.length*D-need)/Math.max(1,people.length)))}
+ const ix={};people.forEach((p,i)=>ix[p.id]=i);const ux={};units.forEach((u,i)=>ux[u.key]=i+1);
+ const locks=[];(o.locks||[]).forEach(l=>{if(ix[l.p]!=null&&l.d<=D&&(l.u===''||ux[l.u]))locks.push({p:ix[l.p],d:l.d,r:l.u===''?0:ux[l.u]})});
+ let base=null;if(o.base){base=[];const r=o.base,map=unitMap(r.units,units);
+  for(let d=1;d<=Math.min(D,r.D);d++)for(const k in r.asg[d])r.asg[d][k].forEach(id=>{if(id&&ix[id]!=null&&map[k])base.push({p:ix[id],d,r:ux[map[k]]})})}
+ const oe=units.filter(u=>u.opdLike).flatMap(u=>u.eve.map(t=>t.id));
+ units.forEach((u,i)=>{U[i].rl=!u.night&&!u.opdLike&&u.hours>6&&people.some(p=>p.side==='opd'&&!p.h6&&u.eveAreas.includes((p.main||[]).find(a=>oe.includes(a))))?1:0}); // an OPD doctor will often take over this evening
+ return{prob:{D,hol,U,P,rs:o.rs||1,hs:o.hs||1,locks,base,changeCost:o.base?38:0,seed:o.seed||1,ms:o.ms||2600,goal:o.goal||0,max:o.max||9000,wide:o.wide,wA:o.wA,tries:o.tries||3,iters:o.iters||0,rules:{NB,minRun:Math.max(1,NB-1),MC:+ru.maxConsec||6,TC:tc,goal:offGoal(ru),runsHard:+ru.maxRuns>0},halves:short},units,people,D,hol,span,short,view:st}}
+// posts keep their identity by the shifts inside them, even if links or names changed
+function unitMap(from,to){const m={};from.forEach(u=>{const t=to.find(x=>x.night===u.night&&(x.slotKeys||[]).some(k=>(u.slotKeys||[]).includes(k)));if(t)m[u.key]=t.key});return m}
+function lastMonthTail(st,month,units){
+ const m=st.months[addMonth(month,-1)],out={p:{},coff:null};if(!m||!m.res)return out;const r=m.res,an=analyze(r),map=unitMap(r.units,units);
+ out.coff={};
+ r.people.forEach(p=>{const s=an.S[p.id];out.coff[p.id]=s.coff;let run=0,streak=0,u=-1;const last=an.status[r.D][p.id];
+  if(last.n){const k=last.k;for(let d=r.D;d>0&&an.status[d][p.id].k===k;d--)run++;u=units.findIndex(x=>x.key===map[k])}
+  for(let d=r.D;d>0&&an.status[d][p.id].k;d--)streak++;
+  out.p[p.id]={u,run,streak}});
+ return out}
+
+/* ---------- put the solver's answer into a roster ---------- */
+function makeRoster(st,month,bp,sol,o={}){
+ const{units,people,D}=bp,md=monthData(st,month),asg=[null],n=people.length;
+ for(let d=1;d<=D;d++){const A={};units.forEach(u=>A[u.key]=[]);
+  for(let p=0;p<n;p++){const r=sol.a[p*D+d-1];if(r)A[units[r-1].key].push(people[p].id)}
+  asg.push(A)}
+ const sv=bp.view||st,r={v:3,month,title:st.title,D,units,cols:buildCols(sv,units),areas:snapAreas(sv),hv:st.rules.half!=='off'?1:0,short:bp.short?1:0,done:o.done||0,hs:o.hs||1,rs:o.rs||1,both:o.both||{},sides:st.sides.map(s=>({...s})),rules:{...st.rules},hol:[...md.hol],
+  people:people.map(p=>({id:p.id,name:p.name.trim(),offs:[...(md.offs[p.id]||[])].filter(d=>d<=D),side:p.side||'',year:+p.year||0,h6:p.h6,main:[...(p.main||[])],noNight:!!p.noNight,...(bp.span[p.id]?{from:bp.span[p.id][0],to:bp.span[p.id][1]}:{})})),asg,asgE:[null],locks:{...(o.locks||{})}};
+ fillGaps(r);r.asgE=evenings(r,o.seed||1,o.keepE);
+ return r}
+function fillGaps(r){for(let d=1;d<=r.D;d++)r.units.forEach(u=>{const L=r.asg[d][u.key]||(r.asg[d][u.key]=[]);const want=u.opt||shut(u,holR(r,d))?0:u.need;
+ for(let i=L.length-1;i>=0&&L.length>want;i--)if(!L[i])L.splice(i,1);while(L.length<want)L.push(null)})}
+const holR=(r,d)=>wd(r.month,d)===0||(r.hol||[]).includes(d);
+
+/* ---------- where the OPD doctors go in the evening ---------- */
+/* The OPD doctor can take over an area's evening: its day doctor then works the morning only.
+   Always so where one doctor is the evening limit, and everywhere in a month with too few doctors. */
+const handOver=(r,d,u,a)=>!!r.rs&&d>=r.rs&&!u.night&&!u.opdLike&&u.hours>6&&u.eveAreas.includes(a)&&(!!r.short||((r.areas.find(x=>x.id===a)||{}).eveMax??2)<=1)&&(r.asg[d][u.key]||[]).filter(Boolean).length===1&&!((r.both||{})[d]||{})[u.key]; // both: the two work the evening together
+function relief(r,d,u){ // the doctor who takes over the evening of this post, or null
+ if(!r.rs||d<r.rs||u.night||u.opdLike)return null;const E=(r.asgE||[])[d];if(!E)return null;
+ for(const k in E)for(let i=0;i<E[k].length;i++){const t=E[k][i],id=(r.asg[d][k]||[])[i];if(t&&id&&handOver(r,d,u,t))return id}
+ return null}
+const evePick=(p,u)=>{const m=u.eve.filter(t=>(p.main||[]).includes(t.id));return(p.main||[]).length?m:u.eve}; // only the areas chosen for this doctor
+const goalOf=(r,p)=>{const g=offGoal(r.rules||{}),a=p.from||1,b=p.to||r.D;return a<=1&&b>=r.D?g:Math.round(2*g*Math.max(0,b-a+1)/r.D)/2};
+/* keep: evenings already given; past days and (with hold) all of them stay as they are */
+function evenings(r,seed,keep,hold){
+ let s0=(seed*48271+7)|0;const rnd=()=>{s0=Math.imul(s0,1103515245)+12345|0;return((s0>>>8)&0xffff)/65536};
+ const E=[null],opd=r.units.filter(u=>u.opdLike),area={},done=r.done||0;r.areas.forEach(a=>area[a.id]=a);
+ const P={},cntE={},tot={},days={},one={},oneH={},skip={};r.people.forEach(p=>{P[p.id]=p;cntE[p.id]={};days[p.id]=[];one[p.id]=oneH[p.id]=0;skip[p.id]=new Set()});
+ for(let d=1;d<=r.D;d++)r.units.forEach(u=>(r.asg[d][u.key]||[]).forEach(id=>{if(!id||!P[id])return;if(u.opdLike)days[id].push(d);else if(!u.night&&u.hours<=6&&!(longDay(r,u,d)&&u.hh>6)){one[id]++;if(u.hf)oneH[id]++}}));
+ const kept=(d,id)=>keep&&keep[d]?keep[d][id]:undefined,lim=a=>(area[a]||{}).eveMax??2,given=(id,t)=>{cntE[id][t]=(cntE[id][t]||0)+1;tot[t]=(tot[t]||0)+1};
+ // free evenings: the 6-hour duties asked for, and half C-Offs for a doctor who has too few full ones
+ if(opd.some(u=>u.eve.length)&&!hold){const S=r.hv&&opd.some(u=>u.hf)?analyze({...r,asgE:null}).S:null;
+  r.people.forEach(p=>{const L=days[p.id],q=p.h6||0,half=S?Math.max(0,Math.round(2*(goalOf(r,p)-S[p.id].full))):0,room=L.filter(d=>d>done&&kept(d,p.id)!==null);
+   const n=Math.min(room.length,Math.max(0,q-one[p.id],half?half+q-oneH[p.id]:0)-L.filter(d=>kept(d,p.id)===null).length);
+   for(let i=0;i<n;i++)skip[p.id].add(room[Math.floor((i+.5)*room.length/n)])})}
+ const S1=r.hv?analyze({...r,asgE:null,rs:0}).S:null,wantH={};r.people.forEach(p=>{const S=S1&&S1[p.id];wantH[p.id]=S?Math.max(0,Math.round(2*(goalOf(r,p)-S.full))+(p.h6||0)-oneH[p.id]-days[p.id].filter(d=>skip[p.id].has(d)||kept(d,p.id)===null).length):0});
+ // morning and evening stay with one doctor; the OPD doctor gets an area's evening on a few days only, spread over the month
+ const cap=+(r.rules.swap??6),okDay={},oldB=r.both||{};r.both={};for(const d in oldB)if(hold||+d<=done)r.both[d]={...oldB[d]};
+ r.units.forEach(u=>{if(u.night||u.opdLike)return;const C=[],on=new Set();
+  for(let d=r.rs||1;d<=r.D;d++){const a=u.eveAreas.find(a=>handOver(r,d,u,a));if(!a)continue;let ok=0,was=0;
+   opd.forEach(o=>(r.asg[d][o.key]||[]).forEach(id=>{if(!id)return;const p=P[id],m=evePick(p,o).some(t=>u.eveAreas.includes(t.id)&&!((area[t.id]||{}).noYear||[]).includes(+p.year));const k=kept(d,id);if(k&&u.eveAreas.includes(k)&&(d<=done||hold||m)&&!((oldB[d]||{})[u.key]))was=1;if(m&&!skip[id].has(d)&&k!==null)ok=Math.max(ok,p.side==='opd'?2:1)}));
+   const doc=(r.asg[d][u.key]||[]).find(Boolean);if(was&&(d<=done||hold||on.size<cap)){on.add(d);if(wantH[doc])wantH[doc]--}else if(ok&&d>done&&wantH[doc]>0)C.push({d,doc,ok})}
+  while(on.size<cap&&C.length){let b=-1,bs=-1e9;C.forEach((c,i)=>{if(wantH[c.doc]<=0)return;let near=9;on.forEach(x=>near=Math.min(near,Math.abs(x-c.d)));const v=(wantH[c.doc]>0?14:0)+(c.ok>1?30:0)+Math.min(near,5)*2+rnd();if(v>bs){bs=v;b=i}});if(b<0)break;const c=C.splice(b,1)[0];on.add(c.d);if(wantH[c.doc]>0)wantH[c.doc]--}
+  okDay[u.key]=on});
+ // the other OPD days (beyond the 6-hour number): join the doctor who is already there, first in the chosen area, never in a shift of its own such as Triage evening
+ const over={},isMine=(p,o,d)=>r.units.some(u=>okDay[u.key]&&okDay[u.key].has(d)&&evePick(p,o).some(t=>u.eveAreas.includes(t.id)&&handOver(r,d,u,t.id)));
+ if(!hold)[...r.people].sort((a,b)=>(b.side==='opd')-(a.side==='opd')).forEach(p=>{over[p.id]={};days[p.id].forEach(d=>{if(d<=done||skip[p.id].has(d)||kept(d,p.id)===null)return;
+   const o=opd.find(o=>(r.asg[d][o.key]||[]).includes(p.id));if(!o||isMine(p,o,d))return;let best=null,bs=-1e9;
+   o.eve.forEach(t=>{const a=area[t.id]||t,mi=(p.main||[]).indexOf(t.id);if((a.noYear||[]).includes(+p.year)||mi<0&&p.side&&p.side!=='opd'&&a.side&&a.side!==p.side)return;
+    const u=r.units.find(u=>!u.night&&!u.opdLike&&u.hours>6&&u.eveAreas.includes(t.id)&&(r.asg[d][u.key]||[]).filter(Boolean).length===1);
+    if(!u||okDay[u.key]&&okDay[u.key].has(d)||(r.both[d]||{})[u.key])return;
+    const v=(mi>=0?60-mi*10:0)+(kept(d,p.id)===t.id?5:0)+rnd();if(v>bs){best={t:t.id,u};bs=v}});
+   if(best){over[p.id][d]=best.t;(r.both[d]=r.both[d]||{})[best.u.key]=1}})});
+ const mayEve=(p,u,d)=>{const m=evePick(p,u),x=(over[p.id]||{})[d];return x&&!m.some(t=>t.id===x)?[...m,...u.eve.filter(t=>t.id===x)]:m};
+ for(let d=1;d<=r.D;d++){const e={},used={},dayDoc={};E.push(e);
+  const base={},want={};r.units.forEach(u=>(u.eveAreas||[]).forEach(a=>{const L=(r.asg[d][u.key]||[]);base[a]=(base[a]||0)+L.filter(Boolean).length;if(L.some(x=>!x))want[a]=1;if(handOver(r,d,u,a))dayDoc[a]={id:L.find(Boolean),u}}));
+  const free=(t,id)=>id&&(over[id]||{})[d]===t?true:dayDoc[t]?!used[dayDoc[t].u.key]&&okDay[dayDoc[t].u.key].has(d):r.short&&d>=(r.rs||99)&&!want[t]?false:(base[t]||0)<lim(t),take=(id,t)=>{if(dayDoc[t])used[dayDoc[t].u.key]=1;else base[t]=(base[t]||0)+1;given(id,t)};
+  opd.forEach(u=>{const L=r.asg[d][u.key]||[],out=e[u.key]=L.map(()=>null),docs=[];
+   L.forEach((id,i)=>{if(!id)return;const k=kept(d,id),sk=skip[id].has(d);
+    if(k!==undefined&&(d<=done||!sk&&(!k||hold||mayEve(P[id],u,d).some(t=>t.id===k)&&free(k,id)))){out[i]=k||null;if(k)take(id,k);return}
+    docs.push({id,i,skip:sk})});
+   docs.sort((a,b)=>a.skip-b.skip||rnd()-.5);
+   const cand=docs.filter(x=>!x.skip),opts=cand.map(x=>{const p=P[x.id];return[[null,p.side==='opd'?900:600],...mayEve(p,u,d).map(t=>{const a=area[t.id]||t;
+     if((a.noYear||[]).includes(+p.year)||r.rules.outside===0&&p.side&&p.side!=='opd'&&a.side&&a.side!==p.side)return null;
+     return[t.id,(cntE[x.id][t.id]||0)*6+(tot[t.id]||0)*.4+(p.side&&p.side!=='opd'&&a.side&&a.side!==p.side?22:0)+Math.max(0,(p.main||[]).indexOf(t.id))*4-(want[t.id]?40:0)+rnd()*2]}).filter(Boolean)]});
+   let best=null,bs=1e9;const cur=[];
+   const go=(k,c)=>{if(c>=bs)return;if(k===cand.length){bs=c;best=[...cur];return}
+    for(const[t,x]of opts[k]){if(t&&!free(t,cand[k].id))continue;const dk=t&&dayDoc[t]?dayDoc[t].u.key:null;if(dk)used[dk]=1;else if(t)base[t]=(base[t]||0)+1;cur.push(t);go(k+1,c+x+45);cur.pop();if(dk)used[dk]=0;else if(t)base[t]--}};
+   go(0,0);
+   (best||[]).forEach((t,k)=>{const x=cand[k];out[x.i]=t;if(t)take(x.id,t)
+    else{const S=[...skip[x.id]].filter(z=>z>d);if(S.length)skip[x.id].delete(S[S.length-1])}});
+  })}
+ return E}
+
+/* ---------- read a roster: who does what, totals, clashes ---------- */
+function analyze(r){
+ const um={},area={};r.units.forEach(u=>um[u.key]=u);(r.areas||[]).forEach(a=>area[a.id]=a);
+ const S={};r.people.forEach(p=>S[p.id]={duty:0,day:0,night:0,opd:0,hours:0,coff:0,full:0,offD:[],hd:[],req:0,reqMet:0,half:0,six:0,mainD:0,cross:0,runs:[],streak:0,area:{},list:[]});
+ const status=[null],bad={};let gaps=0,clash=0;const gapL=[];
+ const flag=(d,k,i,t)=>{const x=d+'|'+k+'|'+i;if(!bad[x]){bad[x]=t;clash++}};
+ const evOf=(d,k,id)=>{const e=r.asgE&&r.asgE[d]&&r.asgE[d][k];return e?e[r.asg[d][k].indexOf(id)]||null:null};
+ const cs={},one={};
+ for(let d=1;d<=r.D;d++){
+  const A=r.asg[d],on={},s={};
+  for(const k in A)A[k].forEach((id,i)=>{if(!id){if(um[k]&&!um[k].opt){gaps++;gapL.push({d,k,i})}return}if(on[id])flag(d,k,i,'Also on '+um[on[id]].short+' this day');else on[id]=k});
+  for(const p of r.people){
+   const x=S[p.id],k=on[p.id],rq=(p.offs||[]).includes(d),b=d>1?status[d-1][p.id]:null;
+   if(!k&&(p.from>d||p.to<d)){cs[p.id]=0;s[p.id]={t:'X'};continue} // joined later or already left
+   if(rq)x.req++;
+   if(k){const u=um[k],ev=evOf(d,k,p.id),rl=relief(r,d,u),h=rl?u.hours-6:u.night?12:u.opdLike?Math.min(24,u.hours||6)+(ev?6:0):Math.min(24,longDay(r,u,d)?u.hh:u.hours),i=A[k].indexOf(p.id);
+    x.duty++;x.hours+=h;u.night?x.night++:u.opdLike?x.opd++:x.day++;const hf=!u.night&&h<=6;if(hf)x.half++;
+    if(inMain(p,u)>=0)x.mainD++;if(crosses(p,u))x.cross++;
+    u.areas.forEach(a=>x.area[a]=(x.area[a]||0)+1);
+    cs[p.id]=(cs[p.id]||0)+1;x.streak=Math.max(x.streak,cs[p.id]);
+    s[p.id]={k,n:u.night,ev,half:hf,rl};if(hf&&(u.hf||rl)&&r.hv)(one[p.id]=one[p.id]||[]).push(d);x.list.push([d,k,ev]);
+    if(u.night){const l=x.runs[x.runs.length-1];if(b&&b.k===k)l.n++;else x.runs.push({s:d,n:1,k})}
+    if(rq)flag(d,k,i,'Asked for this day off');
+    if(b&&b.n&&b.k!==k)flag(d,k,i,'No rest after night duty');
+    const no=mayNot(p,u,r.rules||{});if(no)flag(d,k,i,no);
+   }else{cs[p.id]=0;
+    if(rq){x.reqMet++;x.coff++;x.offD.push(d);s[p.id]={t:'R'}}
+    else if(b&&b.n)s[p.id]={t:'N'};
+    else{x.coff++;x.offD.push(d);s[p.id]={t:'O'}}}
+  }
+  status.push(s)}
+ // a day with one shift is half a C-Off, but only up to the number everybody should get
+ r.people.forEach(p=>{const x=S[p.id];x.full=x.coff;const L=(one[p.id]||[]).slice(p.h6||0),n=Math.min(L.length,Math.max(0,Math.round(2*(goalOf(r,p)-x.full))));
+  for(let i=0;i<n;i++){const d=L[Math.floor((i+.5)*L.length/n)];x.hd.push(d);status[d][p.id].hc=1}
+  x.coff+=n/2;x.six=x.half-n});
+ return{S,status,bad,gaps,gapL,clash,um,area}}
+/* names for the C-Off column: full days first, then the half days */
+const coff=(r,an,d)=>{const a=[],h=[];r.people.forEach(p=>{const s=an.status[d][p.id];if(s.t==='O'||s.t==='R')a.push(p.name);else if(s.hc)h.push(p.name+'\u00a0½')});return a.concat(h)};
+
+/* OPD mornings with one doctor instead of two: up to 3 days a month are allowed when doctors are few. 0 if anything else is empty too */
+function opdLow(r,an){const D=new Set(an.gapL.map(g=>g.d));return an.gapL.length&&an.gapL.every(g=>an.um[g.k].opdLike&&(r.asg[g.d][g.k]||[]).some(Boolean))?D.size:0}
+const n0=r=>plural(r.people.filter(p=>!(p.to<r.D)).length,'doctor');
+/* ---------- the rule check shown with every roster ---------- */
+function audit(r,an){
+ const out=[],P=r.people.filter(p=>!(p.from>1)&&!(p.to<r.D)),S=an.S,ru=r.rules||{},nm={};r.people.forEach(p=>nm[p.id]=p.name);
+ const day=d=>`${d} ${WD[wd(r.month,d)]}`,add=(id,s,t,sub,items)=>out.push({id,s,t,sub:sub||'',items:items||[]});
+ const range=a=>{const lo=Math.min(...a),hi=Math.max(...a);return lo===hi?hv(lo):hv(lo)+'–'+hv(hi)};
+ // posts
+ const ol=opdLow(r,an);
+ add('gaps',ol&&ol<=3?'warn':an.gaps?'bad':'ok',ol?`OPD has 1 doctor on ${plural(ol,'day')}`:an.gaps?plural(an.gaps,'post')+' empty':'All posts filled',ol?ol>3?'more than the 3 days allowed. Generate again':'allowed in a shortage, up to 3 days a month':'',an.gapL.map(g=>({d:g.d,t:`${day(g.d)} · ${an.um[g.k].short}`})));
+ // clashes of strict rules
+ const strict={};Object.entries(an.bad).forEach(([k,t])=>{const[d,u,i]=k.split('|');(strict[t]=strict[t]||[]).push({d:+d,t:`${day(+d)} · ${nm[r.asg[d][u][i]]} · ${an.um[u].short}`})});
+ const has=re=>Object.keys(strict).filter(t=>re.test(t)).flatMap(t=>strict[t]);
+ const rest=has(/^No rest/);add('rest',rest.length?'bad':'ok',rest.length?'No free day after a night run':'Free day after every night run','',rest);
+ const dbl=has(/^Also on/);if(dbl.length)add('dbl','bad','Two duties on one day','',dbl);
+ const reqN=P.reduce((a,p)=>a+S[p.id].req,0),reqBad=has(/^Asked/);if(reqN)add('req',reqBad.length?'bad':'ok',reqBad.length?'An asked off day is not given':'Asked off days given',`${reqN-reqBad.length} of ${reqN}`,reqBad);
+ [1,2,3].forEach(y=>{const ar=r.areas.filter(a=>(a.noYear||[]).includes(y)&&r.units.some(u=>u.areas.includes(a.id)));if(!ar.length||!P.some(p=>p.year===y))return;const b=has(new RegExp('^'+YR[y]));
+  const an=listAnd(ar.map(a=>shortA(a.name)));add('yr'+y,b.length?'bad':'ok',b.length?`${YR[y]} posted in ${an.replace(' and ',' or ')}`:`${YR[y]}s never in ${an}`,'',b)});
+ const nn=has(/No nights|no nights|nights only/);if(P.some(p=>p.noNight||p.side==='opd'))add('nn',nn.length?'bad':'ok',nn.length?'A night for a doctor who should not get it':'“No nights” and Mainly OPD limits kept','',nn);
+ // night runs
+ const NB=+ru.nightBlock||6,mn=NB-1,runs=[];P.forEach(p=>S[p.id].runs.forEach(x=>runs.push({...x,p})));
+ const lng=runs.filter(x=>x.n>NB),sh=runs.filter(x=>x.n<Math.min(mn,x.p.side==='opd'?Math.max(1,(+ru.opdNights||1)-1):mn)&&x.s>1&&x.s+x.n-1<r.D);
+ if(runs.length)add('runs',lng.length||sh.length?'warn':'ok',`Night runs of ${mn}–${NB}`,sh.length||lng.length?plural(sh.length+lng.length,'exception'):'a run at the start or end of the month joins the next one',[...lng,...sh].map(x=>({d:x.s,t:`${x.p.name} · ${plural(x.n,'night')} from ${day(x.s)}`})));
+ // C-Off
+ const co=P.map(p=>S[p.id].coff),TC=+ru.coff||0,lo=Math.min(...co),hi=Math.max(...co);
+ const fu=P.map(p=>S[p.id].full),noF=P.filter(p=>S[p.id].full<1),hf=P.some(p=>S[p.id].hd.length),say=p=>`${p.name} · ${hv(S[p.id].coff)}${S[p.id].hd.length?` (${plural(S[p.id].full,'full day')}, ${S[p.id].hd.length} half)`:''}`;
+ if(P.length)add('coff',lo<1||noF.length||hi-lo>1||TC&&hi>TC?'warn':'ok',`C-Off ${range(co)} each`,[noF.length?lo<=0?'someone has none':'someone has no full day off':hi-lo<=1?'equal':TC&&hi>TC?`more than ${TC}: no post left to give`:'not fully equal',hf?`${range(fu)} full days, the rest as half days`:''].filter(Boolean).join(', '),noF.length?noF.map(p=>({p:p.id,t:say(p)})):hi-lo>1?P.filter(p=>S[p.id].coff===lo||S[p.id].coff===hi).map(p=>({p:p.id,t:say(p)})):hf?P.map(p=>({p:p.id,t:say(p)})):[]);
+ // nights shared
+ const can=P.filter(p=>!p.noNight&&p.side!=='opd'),ni=can.map(p=>S[p.id].night);
+ if(can.length&&runs.length){const l=Math.min(...ni),h=Math.max(...ni);add('nights',h-l>NB+1?'warn':'ok',`Nights ${range(ni)} each`,P.some(p=>p.side==='opd')?`Mainly OPD ${range(P.filter(p=>p.side==='opd').map(p=>S[p.id].night))}`:'',h-l>NB+1?can.filter(p=>S[p.id].night===l||S[p.id].night===h).map(p=>({p:p.id,t:`${p.name} · ${S[p.id].night}`})):[])}
+ // streak
+ const MC=+ru.maxConsec||6,st=P.filter(p=>S[p.id].streak>MC);
+ add('streak',st.some(p=>S[p.id].streak>MC+2)?'warn':'ok',`Longest stretch ${Math.max(0,...P.map(p=>S[p.id].streak))} days`,`aim is ${MC}`,st.map(p=>({p:p.id,t:`${p.name} · ${S[p.id].streak} days`})));
+ // building
+ const cr=P.filter(p=>S[p.id].cross);
+ if(P.some(p=>p.side))add('cross',ru.outside!=null&&cr.some(p=>S[p.id].cross>ru.outside)?'warn':'ok',cr.length?'Help outside own building':'Everyone in own building',cr.length?`${cr.reduce((a,p)=>a+S[p.id].cross,0)} duties, at most ${Math.max(...cr.map(p=>S[p.id].cross))} each`:'',cr.sort((a,b)=>S[b.id].cross-S[a.id].cross).map(p=>({p:p.id,t:`${p.name} · ${S[p.id].cross}`})));
+ // main area
+ const ma=P.filter(p=>(p.main||[]).length&&p.side!=='opd');
+ if(ma.length){const a=ma.reduce((t,p)=>t+S[p.id].mainD,0),b=ma.reduce((t,p)=>t+S[p.id].duty,0);add('main','ok',`Main area on ${Math.round(100*a/Math.max(1,b))}% of duties`,'',ma.map(p=>({p:p.id,t:`${p.name} · ${S[p.id].mainD} of ${S[p.id].duty}`})))}
+ // OPD and evenings
+ const op=r.units.filter(u=>u.opdLike);
+ if(op.length){const c=[],h=[];for(let d=1;d<=r.D;d++)op.forEach(u=>{const n=(r.asg[d][u.key]||[]).filter(Boolean).length;if(u.skipHol&&holR(r,d)){if(n)h.push({d,t:day(d)})}else c.push(n)});
+  if(c.length)add('opd',h.length?'bad':'ok',h.length?`${shortA(op[0].name)} posted on a closed day`:`${shortA(op[0].name)} morning ${range(c)} doctors`,op[0].skipHol?'closed on Sundays and holidays':'',h)}
+ const ev=[];for(let d=(r.done||0)+1;d<=r.D;d++){const n=eveningCount(r,d);for(const a in n)if(an.area[a]&&n[a]>Math.max(an.area[a].eveMax,r.units.some(u=>u.eveAreas&&u.eveAreas.includes(a)&&((r.both||{})[d]||{})[u.key])?2:0))ev.push({d,t:`${day(d)} · ${shortA(an.area[a].name)} has ${n[a]}`})}
+ const by={};
+ if(r.short)for(let d=(r.done||0)+1;d<=r.D;d++){const E=(r.asgE||[])[d]||{};for(const k in E)E[k].forEach((t,i)=>{const id=t&&(r.asg[d][k]||[])[i];if(id)by[id]=(by[id]||0)+1})}
+ const hp=r.people.filter(p=>by[p.id]);
+ const sw={};for(let d=r.rs||99;d<=r.D;d++)r.units.forEach(u=>{if(relief(r,d,u))sw[u.key]=(sw[u.key]||0)+1});const sk=Object.keys(sw);
+ if(sk.length)add('swap',sk.some(k=>sw[k]>+(ru.swap??6))?'warn':'ok',`Evening by the OPD doctor on at most ${Math.max(...Object.values(sw))} days in an area`,sk.map(k=>`${an.um[k].short.replace(/ day\b/,'')} ${sw[k]}`).join(', '));
+ const bo=Object.keys(r.both||{}).filter(d=>+d<=r.D&&Object.keys(r.both[d]).length).length;
+ add('eve',ev.length?'bad':'ok',ev.length?'Too many doctors in an evening':bo?`A 2nd doctor in the evening on ${plural(bo,'day')}`:r.short?'One doctor in each area in the evening':'Evening limits kept',r.short&&ru.half!=='on'?`${n0(r)} are too few for ${offGoal(ru)} full C-Offs each, so a day with one shift counts as ½${hp.length?'. OPD doctors take over some evenings':''}`:'',ev.length?ev:hp.map(p=>({p:p.id,t:`${p.name} · ${plural(by[p.id],'evening')}`})));
+ return out}
+function eveningCount(r,d){const n={};r.units.forEach(u=>{const L=(r.asg[d][u.key]||[]),c=relief(r,d,u)?0:L.filter(Boolean).length;(u.eveAreas||[]).forEach(a=>n[a]=(n[a]||0)+c);const E=r.asgE&&r.asgE[d]&&r.asgE[d][u.key];if(E)E.forEach((t,i)=>{if(t&&L[i])n[t]=(n[t]||0)+1})});return n}
+
+/* ---------- can this month work? shown before anything is filled ---------- */
+function forecast(st,month){
+ const{units,D,H,NB,P,n,work,share,level}=monthLoad(st,month),md=monthData(st,month),short=isShort(st,month);let common=0,opdS=0,one=0,open=0;const side={};
+ for(let d=1;d<=D;d++){let o=0;units.forEach(u=>{if(shut(u,H(d)))return;const w=u.need*(u.night?1+1/NB:1);if(u.opdLike){opdS+=u.need;o=1}if(u.hf&&!(H(d)&&u.hh>6))one+=u.need;if(u.sides.length===1)side[u.sides[0]]=(side[u.sides[0]]||0)+w;else if(!u.sides.length)common+=w});open+=o}
+ const nights=units.filter(u=>u.night).reduce((a,u)=>a+u.need,0),TC=+st.rules.coff||0,goal=offGoal(st.rules),reqDay={},isO=p=>p.side==='opd';
+ P.forEach(p=>(md.offs[p.id]||[]).forEach(d=>{if(d<=D)(reqDay[d]=reqDay[d]||[]).push(p.name)}));
+ const crowd=Object.keys(reqDay).map(Number).filter(d=>{let t=0;units.forEach(u=>{if(!shut(u,H(d)))t+=u.need});return n-t-(nights?1:0)<reqDay[d].length}).map(d=>({d,names:reqDay[d]}));
+ const fullEach=TC?Math.min(TC,Math.max(0,level)):Math.max(0,level);
+ // days with one shift that go to the other doctors, shared out as half days
+ const own=Math.min(opdS,P.filter(isO).length*Math.max(0,D-goal-(+st.rules.opdNights||0)-1)*open/D),halves=short?Math.max(0,one-P.reduce((t,p)=>t+(isO(p)?0:p.h6||0),0)):0;
+ const offEach=short?Math.max(fullEach,Math.min(goal,fullEach+halves/2/Math.max(1,n-P.filter(isO).length))):fullEach;
+ const sides=st.sides.map(s=>{const have=P.filter(p=>p.side===s.id).length,opdN=P.filter(p=>p.side==='opd'&&!p.noNight&&(p.main||[]).some(a=>(st.areas.find(x=>x.id===a)||{}).side===s.id)).length*(+st.rules.opdNights||0)*(1+1/NB);
+  const need=(side[s.id]||0)-opdN,cap=have*(D-fullEach);return{id:s.id,name:s.name,have,needDocs:need/Math.max(1,D-fullEach),short:Math.round(need-cap)}});
+ // posts that few may hold
+ const thin=units.filter(u=>P.filter(p=>!mayNot(p,u,{...st.rules,outside:null})).length<(u.night?3:2)).map(u=>({u:u.short,n:P.filter(p=>!mayNot(p,u,{...st.rules,outside:null})).length}));
+ const opdN=P.filter(p=>p.side==='opd'&&!p.noNight&&(p.main||[]).length).length*(+st.rules.opdNights||0)*(1+1/NB);
+ return{n,D,work,perDay:work/D,share,level,short,goal,fullEach,offEach,sides,common,opdNeed:(common+opdN)/Math.max(1,D-fullEach),any:P.filter(p=>!p.side).length,opd:P.filter(p=>p.side==='opd').length,crowd,thin,reqDay,units:units.length}}
+
+/* The auto-fill. Self-contained: it is also run as text inside a background worker.
+   Every day is a full set of posts (unfilled posts sit with a "ghost"), and duties are exchanged
+   between doctors, day by day or whole night runs at a time, until no exchange makes the month better. */
+function solveRoster(prob,report){
+ 'use strict';
+ const D=prob.D,P=prob.P,U=prob.U,n=P.length,nu=U.length,R=nu+1,W=D+2,ru=prob.rules;
+ let s0=((prob.seed|0)*2654435761|0)||1;
+ const rnd=()=>{s0=s0+0x6D2B79F5|0;let t=Math.imul(s0^s0>>>15,1|s0);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+ const ri=k=>(rnd()*k)|0;
+ const NB=ru.NB,MINR=Math.max(1,Math.min(NB,ru.minRun)),MC=ru.MC,TC=ru.TC;
+ const HARD=20000,REST=9000,wN=prob.wN||10,wS=prob.wS||20,wA=prob.wA??.8;   // wA: days away from the main area, shared out
+ const HV=!!prob.halves,GOAL=ru.goal||4;                 // too few doctors: a day with one shift is half a C-Off, up to GOAL
+ const isN=new Uint8Array(R),isC=new Uint8Array(R),isHalf=new Uint8Array(R),isO=new Uint8Array(R),isH=new Uint8Array(R),hX=new Uint8Array(R),isR=new Uint8Array(R),lg=new Uint8Array(W);for(let d=1;d<=D;d++)lg[d]=prob.hol[d]&&d>=(prob.hs||1)?1:0;
+ U.forEach((u,i)=>{isN[i+1]=u.night?1:0;isHalf[i+1]=u.half?1:0;isO[i+1]=u.opdLike?1:0;isH[i+1]=HV&&u.hf?1:0;hX[i+1]=u.hx?1:0;isR[i+1]=HV&&u.rl?1:0;isC[i+1]=(!u.night&&!u.opdLike)?1:0});
+ // what each day needs
+ const need=new Int16Array(W*nu),cap=new Int16Array(W*nu),tot=new Int16Array(W);
+ for(let d=1;d<=D;d++)for(let u=0;u<nu;u++){const x=U[u],act=!(prob.hol[d]?x.skipHol:x.onlyHol);if(!act)continue;
+  need[d*nu+u]=x.opt?0:x.need;cap[d*nu+u]=Math.max(x.opt?x.need:x.need,x.cap);tot[d]+=need[d*nu+u]}
+ let maxTot=0;for(let d=1;d<=D;d++)if(tot[d]>maxTot)maxTot=tot[d];
+ const g=Math.min(maxTot,Math.max(2,maxTot+3-n)),N=n+g;
+ const a=new Uint8Array(N*W);                       // a[p*W+d] = 0 free, else unit+1
+ const lock=new Uint8Array(N*W);
+ // month-end carry over
+ const pLast=new Uint8Array(n),pRun=new Int16Array(n),pStreak=new Int16Array(n);
+ P.forEach((p,i)=>{if(p.prev){pLast[i]=p.prev.u>=0?p.prev.u+1:0;pRun[i]=p.prev.run||0;pStreak[i]=p.prev.streak||0}});
+ // cost of one doctor in one post on one day
+ const cell=new Float64Array(n*W*R),req=new Uint8Array(n*W),idle=new Uint8Array(n*W),cross=new Uint8Array(n*R),hardU=new Uint8Array(n*R),away=new Uint8Array(n*R);
+ for(let p=0;p<n;p++){const x=P[p];
+  for(let r=1;r<R;r++){const u=U[r-1];hardU[p*R+r]=x.never[r-1]?1:0;cross[p*R+r]=x.cross[r-1]?1:0;away[p*R+r]=x.away&&x.away[r-1]?1:0;
+   for(let d=1;d<=D;d++)cell[(p*W+d)*R+r]=(x.never[r-1]?HARD:0)+x.like[r-1]+(x.opdDay&&!prob.hol[d]?x.opdDay[r-1]:0)}
+  for(const d of x.idle||[])idle[p*W+d]=1;           // not on the staff that day: neither duty nor C-Off
+  for(const d of x.offs.concat(x.idle||[]))if(d>=1&&d<=D){req[p*W+d]=1;for(let r=1;r<R;r++)cell[(p*W+d)*R+r]+=HARD}}
+ const gap=new Float64Array(R),gapL=new Float64Array(R);U.forEach((u,i)=>{gap[i+1]=u.gapCost;gapL[i+1]=u.gapLess||u.gapCost});
+ // count based costs, looked up
+ const big=k=>Math.min(k,D);
+ const nightTot=(()=>{let t=0;for(let d=1;d<=D;d++)for(let u=0;u<nu;u++)if(U[u].night)t+=need[d*nu+u];return t})();
+ const canN=P.map(p=>p.maxNights>0&&U.some((u,i)=>u.night&&!p.never[i]));
+ let limN=0,free=0;P.forEach((p,i)=>{if(!canN[i])return;if(p.maxNights<D)limN+=p.maxNights;else free++});
+ let tn=free?(nightTot-limN)/free:0;if(tn<0)tn=0;
+ const avgN=nightTot/Math.max(1,canN.filter(Boolean).length);
+ // when there are more doctors than posts, everybody goes above the C-Off limit together
+ let extra=0,mustN=0;for(let d=1;d<=D;d++)for(let u=0;u<nu;u++){mustN+=need[d*nu+u];extra+=cap[d*nu+u]-need[d*nu+u]}
+ const days=P.reduce((t,x)=>t+D-(x.idle||[]).length,0),over=(days-mustN-nightTot/NB-extra)/Math.max(1,days/D),CT=Math.max(TC,over);
+ const K2=2*(W+2),coC=new Float64Array(n*K2),fuC=new Float64Array(n*(W+2)),cap2=new Int16Array(n),nh=new Uint8Array(n*W),niC=new Float64Array(n*(W+2)),crC=new Float64Array(n*(W+2)),ruC=new Float64Array(n*(W+2));
+ for(let p=0;p<n;p++){const x=P[p],tg=(x.maxNights<D?Math.min(x.maxNights,Math.max(avgN,x.maxNights-1)):tn)*(x.avail||1);
+  for(let k=0;k<=D+1;k++){
+   const sh=1-(x.idle||[]).length/D;
+   for(const j of[2*k,2*k+1]){const c=j/2,cp=CT*sh,df=cp-c;coC[p*K2+j]=(c<=cp?150*df*df*x.coPri:130*df*df)+(c>TC*sh?35*(c-TC*sh):0)+(c<1&&!HV?900*sh:0)}
+   if(HV){const f=GOAL*sh-k;cap2[p]=Math.round(2*GOAL*sh);fuC[p*(W+2)+k]=(f>0?(prob.wF||50)*f*f*x.coPri:0)+(k<1?900*sh:k<2?160*sh:0)} // real free days are shared too
+   niC[p*(W+2)+k]=!canN[p]?0:wN*(k-tg)*(k-tg)+(k>x.maxNights?HARD*(k-x.maxNights):0);
+   const L=x.crossMax;crC[p*(W+2)+k]=L===0?HARD*k:(9*k+2.6*k*k+(L==null?(k>7?180*(k-7):0):(k>L?HARD*(k-L):0)));
+   const m=x.maxRuns;ruC[p*(W+2)+k]=k<=m||k>D?0:(ru.runsHard?HARD*(k-m):170*(k-m)*(k-m));
+  }}
+ const h6=new Int16Array(n).fill(-1);P.forEach((p,i)=>{if(p.h6!=null)h6[i]=p.h6;(p.full||[]).forEach(d=>nh[i*W+d]=1)});
+ const mnR=new Int16Array(n),mxR=new Int16Array(n);P.forEach((p,i)=>{mxR[i]=Math.min(NB,Math.max(1,p.maxNights));mnR[i]=Math.max(1,Math.min(MINR,mxR[i]-1||1))});
+ const base=prob.base?new Uint8Array(n*W):null,CHG=prob.changeCost||0;let chg=CHG;
+ let lo=1;                                           // first day that can still change
+ let lam=1;                                          // hardness of the rest rule, rises while cooling
+ function runEnd(p,len,startEdge,endEdge){
+  if(len>mxR[p]){const x=len-mxR[p];return 100*x+700*x*x}
+  if(len>=mnR[p])return 0;
+  if(endEdge)return 5*(mnR[p]-len);                 // carries on into next month
+  if(startEdge)return 16*(mnR[p]-len);              // carried in from last month
+  return 200*(mnR[p]-len)}
+ const gk=new Int16Array(R);
+ function ghosts(){let c=0;for(let d=1;d<=D;d++)for(let q=n;q<N;q++){const r=a[q*W+d];if(!r)continue;let k=1;for(let z=n;z<q;z++)if(a[z*W+d]===r)k++;c+=k<need[d*nu+r-1]?gapL[r]:gap[r]}return c}
+ function pc(p){
+  if(p>=n)return ghosts();
+  const b=p*W;let c=0;
+  let co=0,nt=0,runs=0,cr=0,aw=0,last=pLast[p],run=isN[last]?pRun[p]:0,edge=0,st=pStreak[p],end=-99,od=0,hd=0,ho=0,he=0;
+  for(let d=1;d<=D;d++){
+   const r=a[b+d];c+=cell[(b+d)*R+r];
+   if(base&&base[b+d]!==r)c+=chg;
+   if(r===0){
+    if(isN[last]){c+=runEnd(p,run,edge,0);if(edge&&run<mnR[p])runs--;run=0;edge=0;end=d-1;if(req[b+d]&&!idle[b+d])co++}else if(!idle[b+d])co++;
+    st=0;
+   }else{
+    st++;if(st>MC)c+=wS*(st-MC);
+    cr+=cross[p*R+r];aw+=away[p*R+r];
+    if(isN[r]){
+     nt++;
+     if(r===last)run++;
+     else{
+      if(isN[last]){c+=REST*lam+runEnd(p,run,edge,0);end=d-1}
+      runs++;run=1;edge=d===1?1:0;
+      const gp=d-1-end;if(gp<6)c+=30*(6-gp);
+     }
+     if(d<D&&req[b+d+1])c+=30;
+    }else{
+     if(isN[last]){c+=REST*lam+runEnd(p,run,edge,0);run=0;edge=0;end=d-1}
+     else if(last!==0&&last!==r)c+=1.6;
+     if(isR[r]&&!prob.hol[d]&&d>=prob.rs)he++;
+     if(!(hX[r]&&lg[d])){if(isO[r])od++;else if(isHalf[r])hd++;
+     if(isH[r]&&!nh[b+d])ho++}
+    }
+   }
+   last=r;
+  }
+  if(isN[last]){c+=runEnd(p,run,edge,1);if(run<mnR[p])runs--;}
+  if(h6[p]>=0){const q=h6[p];if(od+hd<q)c+=26*(q-od-hd);}
+  let k=2*co;if(HV){ho+=he*.3|0;c+=fuC[p*(W+2)+co];if(h6[p]>0)ho-=h6[p];if(ho>0&&k<cap2[p])k=Math.min(cap2[p],k+ho)}
+  if(h6[p]>=0){const x=hd-h6[p]-(k-2*co);if(x>0)c+=10*x+5*x*x} // short days beyond the number asked for
+  return c+wA*aw*aw+coC[p*K2+k]+niC[p*(W+2)+nt]+crC[p*(W+2)+cr]+ruC[p*(W+2)+runs];
+ }
+ const cnt=new Int16Array(W*nu);
+ const recount=()=>{cnt.fill(0);for(let p=0;p<N;p++)for(let d=1;d<=D;d++){const r=a[p*W+d];if(r)cnt[d*nu+r-1]++}};
+ const cost=new Float64Array(n+1),ci=p=>p<n?p:n;
+ const extraCost=(d,u)=>{const x=cnt[d*nu+u]-need[d*nu+u];return x>0?U[u].extraCost*x:0};
+ let E=0;
+ const total=()=>{let t=0;for(let p=0;p<=n;p++){cost[p]=pc(p);t+=cost[p]}for(let d=1;d<=D;d++)for(let u=0;u<nu;u++)t+=extraCost(d,u);return t};
+
+ /* ---- starting point: night runs first, staggered so that few doctors rest on the same day ---- */
+ function start(){
+  a.fill(0);
+  for(const l of prob.locks)if(l.p>=0){a[l.p*W+l.d]=l.r}
+  const lines=[];U.forEach((u,i)=>{if(u.night&&!u.opt)for(let k=0;k<u.need;k++)lines.push({u:i,k})});
+  const carry=lines.map(()=>-1),cRun=lines.map(()=>0),usedP=new Set();
+  const lastOf=p=>lo>1?a[p*W+lo-1]:pLast[p],runOf=p=>{let k=0,d=lo-1;const r=lastOf(p);while(d>0&&a[p*W+d]===r){k++;d--}return d>0?k:k+(pLast[p]===r?pRun[p]:0)};
+  lines.forEach((l,i)=>{for(let p=0;p<n;p++)if(!usedP.has(p)&&lastOf(p)===l.u+1&&runOf(p)<mxR[p]&&!req[p*W+lo]&&!P[p].never[l.u]){carry[i]=p;cRun[i]=runOf(p);usedP.add(p);break}});
+  let best=null,bs=1e18;
+  for(let t=0;t<160;t++){
+   const plan=lines.map((l,i)=>{const bl=[];let d=lo,first=true;
+    while(d<=D){let len;
+     if(first&&carry[i]>=0)len=mxR[carry[i]]-cRun[i];
+     else if(first&&rnd()<.5)len=Math.max(1,MINR-1-ri(3));
+     else len=MINR+ri(NB-MINR+1);
+     bl.push([d,Math.min(D,d+len-1)]);d+=len;first=false}
+    return bl});
+   const rs=new Int16Array(W+1);let sc=0;
+   plan.forEach((bl,i)=>bl.forEach(([s,e],j)=>{rs[e+1]++;const L=e-s+1;if(L<MINR){if(j===0&&carry[i]<0)sc+=14*(MINR-L);else if(e===D)sc+=3*(MINR-L)}}));
+   for(let d=lo+1;d<=D;d++){const over=rs[d]-(n-tot[d]);if(over>0)sc+=900*over;sc+=4*rs[d]*rs[d]}
+   sc+=rnd()*6;if(sc<bs){bs=sc;best=plan}
+  }
+  const nt=new Int16Array(n),busy=new Uint8Array(n*(W+2)),lastE=new Int16Array(n).fill(-20);
+  for(let p=0;p<n;p++)for(let d=1;d<lo;d++)if(isN[a[p*W+d]]){nt[p]++;lastE[p]=d}
+  const blocks=[];best.forEach((bl,i)=>bl.forEach((b,j)=>blocks.push({u:lines[i].u,s:b[0],e:b[1],c:j===0?carry[i]:-1})));
+  blocks.sort((x,y)=>x.s-y.s||rnd()-.5);
+  let gh=0;
+  for(const b of blocks){let bp=b.c,bsc=1e18;const L=b.e-b.s+1,r=b.u+1;
+   if(bp<0)for(let p=0;p<n;p++){if(P[p].never[b.u]||!canN[p]||nt[p]+L>P[p].maxNights)continue;let ok=true,offs=0;
+    for(let d=b.s;d<=b.e;d++){if(busy[p*(W+2)+d]||lock[p*W+d]&&a[p*W+d]!==r){ok=false;break}if(req[p*W+d])offs++}
+    if(!ok||b.s>1&&(busy[p*(W+2)+b.s-1]||isN[a[p*W+b.s-1]])||b.s===1&&isN[pLast[p]])continue;
+    const gp=b.s-1-lastE[p],over=nt[p]+L-tn;
+    let sc=(gp<7?30*(7-gp):0)+4*(over>0?over*over:0)+nt[p]*4+L*(P[p].like[b.u]+(P[p].cross[b.u]?14:0))+offs*3000+rnd()*22;
+    if(P[p].maxNights<D)sc-=30;
+    if(sc<bsc){bsc=sc;bp=p}}
+   if(bp<0){const q=n+(gh++%g);for(let d=b.s;d<=b.e;d++){let qq=q,t=0;while(a[qq*W+d]&&t<g){qq=n+((qq-n+1)%g);t++}a[qq*W+d]=r}continue}
+   for(let d=b.s;d<=b.e;d++){if(!lock[bp*W+d])a[bp*W+d]=r;busy[bp*(W+2)+d]=1}busy[bp*(W+2)+b.e+1]=1;nt[bp]+=L;lastE[bp]=b.e}
+  // day posts
+  const duty=new Int16Array(n);
+  recount();
+  for(let d=1;d<=D;d++){
+   const roles=[];for(let u=0;u<nu;u++)for(let k=cnt[d*nu+u];k<need[d*nu+u];k++)roles.push(u);
+   for(let i=roles.length-1;i>0;i--){const j=ri(i+1),t=roles[i];roles[i]=roles[j];roles[j]=t}
+   for(const u of roles){let bp=-1,bsc=1e18;
+    for(let p=0;p<n;p++){const i=p*W+d;if(a[i]||lock[i]||req[i]||P[p].never[u]||(d>1&&isN[a[i-1]])||(d===1&&isN[pLast[p]]))continue;
+     if(U[u].night)continue;
+     const sc=cell[i*R+u+1]+(cross[p*R+u+1]?25:0)+duty[p]*3+rnd()*8;if(sc<bsc){bsc=sc;bp=p}}
+    if(bp>=0){a[bp*W+d]=u+1;duty[bp]++}
+    else{let q=n;while(q<N&&a[q*W+d])q++;if(q<N)a[q*W+d]=u+1}
+   }
+  }
+ }
+ function fromBase(){
+  a.fill(0);for(const x of prob.base)if(x.p>=0)a[x.p*W+x.d]=x.r;
+  for(const l of prob.locks)if(l.p>=0)a[l.p*W+l.d]=l.r;
+  for(let p=0;p<n;p++)for(let d=1;d<=D;d++)if(req[p*W+d]&&!lock[p*W+d])a[p*W+d]=0;
+  recount();
+  for(let d=1;d<=D;d++)for(let u=0;u<nu;u++){
+   while(cnt[d*nu+u]<need[d*nu+u]){let q=n;while(q<N&&a[q*W+d])q++;if(q>=N)break;a[q*W+d]=u+1;cnt[d*nu+u]++}
+   while(cnt[d*nu+u]>cap[d*nu+u]){let k=-1;for(let p=n-1;p>=0;p--)if(a[p*W+d]===u+1&&!lock[p*W+d]){k=p;break}if(k<0)break;a[k*W+d]=0;cnt[d*nu+u]--}}
+ }
+ for(const l of prob.locks)if(l.p>=0)lock[l.p*W+l.d]=1;
+ while(lo<D&&P.every((_,p)=>lock[p*W+lo]||idle[p*W+lo]))lo++;
+ const span=D-lo+1,lo2=Math.max(2,lo),anyDay=()=>lo+ri(span);
+ if(base)for(const x of prob.base)if(x.p>=0)base[x.p*W+x.d]=x.r;
+
+ /* ---- exchanges ---- */
+ let T=1,cp=0,cq=0,cr3=0,moves=0;
+ const take=dl=>dl<=0||rnd()<Math.exp(-dl/T);
+ function swapSpan(p,q,s,e){
+  const bp=p*W,bq=q*W;let diff=false;
+  for(let d=s;d<=e;d++){if(lock[bp+d]||lock[bq+d])return false;if(a[bp+d]!==a[bq+d])diff=true}
+  if(!diff)return false;
+  for(let d=s;d<=e;d++){const t=a[bp+d];a[bp+d]=a[bq+d];a[bq+d]=t}
+  const qi=ci(q);cp=pc(p);cq=pc(q);const dl=cp+cq-cost[p]-cost[qi];
+  if(take(dl)){cost[p]=cp;cost[qi]=cq;E+=dl;return true}
+  for(let d=s;d<=e;d++){const t=a[bp+d];a[bp+d]=a[bq+d];a[bq+d]=t}
+  return false}
+ function cyc(p,q,r,d){
+  if(q>=n&&r>=n)return false;
+  const i=p*W+d,j=q*W+d,k=r*W+d,qi=ci(q),rx=ci(r);if(lock[i]||lock[j]||lock[k])return false;
+  const x=a[i],y=a[j],z=a[k];if(x===y&&y===z)return false;
+  a[i]=y;a[j]=z;a[k]=x;cp=pc(p);cq=pc(q);cr3=pc(r);
+  const dl=cp+cq+cr3-cost[p]-cost[qi]-cost[rx];
+  if(take(dl)){cost[p]=cp;cost[qi]=cq;cost[rx]=cr3;E+=dl;return true}
+  a[i]=x;a[j]=y;a[k]=z;return false}
+ // lengthen a night run by one day: p keeps the post one more night, q starts a day later, r covers p next day
+ function shift(p,q,r,d){
+  if(q>=n&&r>=n&&q!==r)return false;
+  const i=p*W+d,j=q*W+d,k=p*W+d+1,l=r*W+d+1,qi=ci(q),rx=ci(r);if(lock[i]||lock[j]||lock[k]||lock[l]||p===q||r===p)return false;
+  const x=a[i],y=a[j],u=a[k],v=a[l];a[i]=y;a[j]=x;a[k]=v;a[l]=u;
+  cp=pc(p);cq=pc(q);cr3=r===q?0:pc(r);
+  const dl=cp+cq+cr3-cost[p]-cost[qi]-(r===q?0:cost[rx]);
+  if(take(dl)){cost[p]=cp;cost[qi]=cq;if(r!==q)cost[rx]=cr3;E+=dl;return true}
+  a[i]=x;a[j]=y;a[k]=u;a[l]=v;return false}
+ function toggle(p,d){
+  const i=p*W+d;if(p>=n||lock[i])return false;const r=a[i];let nr;
+  if(r===0){const u=ri(nu);if(U[u].night&&!U[u].opt||cnt[d*nu+u]>=cap[d*nu+u])return false;nr=u+1}
+  else{const u=r-1;if(cnt[d*nu+u]<=need[d*nu+u])return false;
+   if(rnd()<.6)nr=0;else{const v=ri(nu);if(v===u||U[v].night||cnt[d*nu+v]>=cap[d*nu+v])return false;nr=v+1}}
+  let ex=0;if(r)ex-=extraCost(d,r-1);if(nr)ex-=extraCost(d,nr-1);
+  if(r)cnt[d*nu+r-1]--;if(nr)cnt[d*nu+nr-1]++;
+  if(r)ex+=extraCost(d,r-1);if(nr)ex+=extraCost(d,nr-1);
+  a[i]=nr;cp=pc(p);const dl=cp-cost[p]+ex;
+  if(take(dl)){cost[p]=cp;E+=dl;return true}
+  a[i]=r;if(r)cnt[d*nu+r-1]++;if(nr)cnt[d*nu+nr-1]--;return false}
+ // after a wide search: give a doctor back what the old roster had on one or more days
+ let back=0;
+ function restore(){
+  const p=ri(n),b=p*W;let d=anyDay(),k=0;while(k<D&&a[b+d]===base[b+d]){d=d<D?d+1:lo;k++}if(k>=D)return;
+  const r=base[b+d],off=ri(N);let q=-1;for(let z=0;z<N;z++){const y=(off+z)%N;if(y!==p&&a[y*W+d]===r&&(r||base[y*W+d]===a[b+d]||z>N/2)){q=y;break}}
+  if(q<0)return;let e=d;if(rnd()<.6)while(e<D&&a[b+e+1]!==base[b+e+1]&&a[q*W+e+1]===base[b+e+1])e++;
+  swapSpan(p,q,d,e)}
+ function step(){
+  if(back&&rnd()<back)return restore();
+  const x=rnd();
+  if(x<.60){
+   const p=ri(n);let q=ri(N);if(q===p)q=(q+1)%N;let s=anyDay(),e=s;
+   const y=rnd(),r=a[p*W+s];
+   if(y<.42){if(r===a[q*W+s])return}
+   else if(y<.62){e=Math.min(D,s+1+ri(4))}
+   else if(isN[r]){const b=p*W;while(s>lo&&a[b+s-1]===r)s--;while(e<D&&a[b+e+1]===r)e++;
+    const z=rnd();if(z<.6){if(e<D)e++}else if(z<.8){const m=s+ri(e-s+1);if(rnd()<.5)e=m;else s=m}}
+   else e=Math.min(D,s+ri(NB+2));
+   swapSpan(p,q,s,e);
+  }else if(x<.80){const d=anyDay(),p=ri(n),q=ri(N),r=ri(N);if(p===q||q===r||p===r)return;cyc(p,q,r,d)}
+  else if(x<.93){ // move the border between two night runs
+   const d=lo2+ri(D-lo2+1),p=ri(n),r=a[p*W+d-1];if(!isN[r]||a[p*W+d]===r)return;
+   let q=-1;for(let k=0,o=ri(N);k<N;k++){const z=(o+k)%N;if(z!==p&&a[z*W+d]===r&&a[z*W+d-1]!==r){q=z;break}}
+   if(q<0)return;
+   if(rnd()<.5&&d<D){let z=ri(N);for(let k=0;k<N&&a[z*W+d+1]!==0;k++)z=(z+1)%N;if(z===p)return;shift(p,q,z,d)}
+   else{let z=ri(N);if(z===p||z===q)return;cyc(p,q,z,d-1)}
+  }else toggle(ri(n),anyDay());
+ }
+ /* ---- run it: several quick starts, then the best one is warmed up and cooled again ---- */
+ const t0=Date.now(),plan=prob.plan||[8,.3,8];let ms=prob.ms||2500;
+ let best=null,bestE=1e18;
+ const T1=.6;let spent=0;
+ const prog=f=>{if(report)report(Math.min(.99,f))};
+ function anneal(T0,share,l0){
+  const time=ms*share,tb=Date.now();let f=0,k=0;lam=l0;E=total();T=T0;
+  while(f<1){for(let z=0;z<400;z++)step();k++;moves+=400;f=(Date.now()-tb)/time;if(f>1)f=1;
+   T=T0*Math.pow(T1/T0,f);lam=Math.min(1,l0+f*1.6);if((k&15)===0){E=total();prog(spent+share*f)}else if(lam<1)E=total()}
+  spent+=share;lam=1;E=total();T=1e-9;for(let z=0;z<n*D*20;z++)step();E=total()}
+ const sweep=()=>{T=1e-9;for(let pass=0,ch=true;ch&&pass<3;pass++){ch=false;
+   for(let p=0;p<n;p++)for(let q=p+1;q<=n&&q<N;q++)for(let s=lo;s<=D;s++)for(let L=0;L<=NB&&s+L<=D;L++)if(swapSpan(p,q,s,s+L))ch=true}
+  E=total()};
+ const keepIt=()=>{if(E<bestE-1e-6){bestE=E;best=a.slice();return true}return false};
+ if(prob.goal){ // a slow phone gets more time, a fast one less, for the same number of exchanges
+  prob.base?fromBase():start();recount();lam=.3;E=total();T=60;for(let z=0;z<20000;z++)step();
+  const b=Date.now();for(let z=0;z<40000;z++)step();ms=Math.max(ms*.6*Math.max(.4,span/D),Math.min(prob.max||9000,prob.goal*Math.max(.3,span/D)*Math.max(1,Date.now()-b)/40000))}
+ if(prob.base){const go=L=>{for(const t of L){fromBase();recount();anneal(t,.25,.7);sweep();keepIt()}};go([12,26,45,18]);
+  let open=0;for(let q=n;q<N;q++)for(let d=1;d<=D;d++)if(best[q*W+d])open++;
+  for(const[c,t]of open?(prob.wide||[[12,60],[12,95],[20,60],[20,95]]):[]){ // an empty post is worth a wider search, in which changes cost less at first
+   if(spent>=1)spent=0;fromBase();recount();chg=c;anneal(t,.2,.3);chg=CHG;recount();back=.12;anneal(16,.12,.8);back=0;sweep();keepIt()}}
+ else{
+  const[K,sh,M]=plan;
+  for(let i=0;i<K;i++){start();recount();anneal(95,sh/K,.25);keepIt()}
+  for(let i=0;i<M;i++){a.set(best);recount();anneal([30,42,22,34,18][i%5],(1-sh)/M,.5);if(i===M-1)sweep();keepIt()}
+  a.set(best);recount();lam=1;E=total();sweep();keepIt();
+ }
+ a.set(best);lam=1;recount();E=total();
+ // safety net: nothing that breaks a strict rule may stay; it becomes an open post instead
+ const open=[];
+ for(let p=0;p<n;p++){const b=p*W;for(let d=1;d<=D;d++){const r=a[b+d];if(!r||lock[b+d])continue;const l=d>1?a[b+d-1]:pLast[p];
+  if(hardU[p*R+r]||req[b+d]||(isN[l]&&l!==r)){a[b+d]=0;open.push([d,r])}}}
+ const out=[];for(let p=0;p<n;p++)for(let d=1;d<=D;d++)out.push(a[p*W+d]);
+ const gaps=open.slice();for(let q=n;q<N;q++)for(let d=1;d<=D;d++)if(a[q*W+d])gaps.push([d,a[q*W+d]]);
+ if(report)report(1);
+ return{cost:E,a:out,gaps,ms:Date.now()-t0,tn,moves};
+}
+
+/* ---------- one description of the official sheet, used by PDF, Word, Excel and the preview ---------- */
+const stampDay=(r,d)=>`${d}/${ym(r.month)[1]} ${WD[wd(r.month,d)]}${(r.hol||[]).includes(d)?' (Hol)':''}`;
+const nameMap=r=>{const o={};r.people.forEach(p=>o[p.id]=p.name);return o};
+const areaName=(r,id)=>((r.areas||[]).find(a=>a.id===id)||{}).name||'';
+const shownEve=(r,aid)=>r.cols.some(c=>c.aid===aid&&c.eve);
+function extras(r,d,aid,nm){const o=[],E=(r.asgE&&r.asgE[d])||{};
+ for(const k in E){const u=r.units.find(x=>x.key===k);E[k].forEach((t,i)=>{const id=(r.asg[d][k]||[])[i];if(t===aid&&id)o.push({id,aid,rel:r.units.some(x=>x.eveAreas&&handOver(r,d,x,aid)),name:nm[id],from:u?shortA(areaName(r,u.areas[0])):''})})}
+ return o}
+const mornD=u=>u.short.replace(/ day\b/,' morning');
+const withHS=c=>/\bHS\b/.test(c.cover)?'HS':'';
+function cellLines(r,an,nm,d,c){const hu=c.hu&&an.um[c.hu];if(hu&&longDay(r,hu,d))return[{t:(r.asg[d][c.hu]||[]).map(id=>id?nm[id]:'—').join(', ')||'—'},...(withHS(c)?[{t:'+ '+withHS(c),i:1}]:[])];
+ const ru=c.eve&&c.unit&&an.um[c.unit],rl=ru?relief(r,d,ru):null;if(rl)return[{t:nm[rl]}];
+ const o=[],L=c.unit?(r.asg[d][c.unit]||[]):[],E=(r.asgE&&r.asgE[d]&&r.asgE[d][c.unit])||[],u=c.unit&&an.um[c.unit];
+ if(u&&u.skipHol&&holR(r,d)&&!L.some(Boolean))o.push({t:'Holiday',i:1});
+ else if(!c.unit||((u.opt||u.onlyHol)&&!L.some(Boolean)&&(u.opt||!holR(r,d))))o.push({t:c.cover,i:1});
+ else{o.push({t:L.map(id=>id?nm[id]:'—').join(', ')||'—'});L.forEach((id,i)=>{if(id&&E[i]&&!shownEve(r,E[i]))o.push({t:(L.length>1?nm[id]+' eve: ':'Eve: ')+areaName(r,E[i]),i:1})})}
+ if(c.eve)extras(r,d,c.aid,nm).forEach(x=>o.push({t:`+ ${x.name} (${x.from})`,i:1}));
+ return o}
+function sheetPages(r){const an=analyze(r),nm=nameMap(r),groups=[];
+ r.cols.forEach(c=>{let g=groups.find(x=>x.n===(c.side||''));if(!g)groups.push(g={n:c.side||'',cols:[]});g.cols.push(c)});
+ const common=groups.find(g=>!g.n),pages=groups.filter(g=>g.n);if(common){if(pages.length)pages[0].cols.push(...common.cols);else pages.push(common)}
+ const base=r.title.replace(/^duty roster\s*[–-]?\s*/i,'');
+ return pages.map(pg=>{const ar=[];pg.cols.forEach(c=>{const l=ar[ar.length-1];l&&l.n===c.area?l.k++:ar.push({n:c.area,k:1})});
+  return{name:pg.n||'Roster',title:`Duty Roster of ${ar.map(a=>a.n).join(', ').replace(/, ([^,]*)$/,' & $1')}${base?', '+base:''}`,sub:'Month of '+mName(r.month),areas:ar,cols:pg.cols,
+   rows:Array.from({length:r.D},(_,i)=>i+1).map(d=>({d,day:stampDay(r,d),hol:holR(r,d),cells:pg.cols.map(c=>cellLines(r,an,nm,d,c)),off:coff(r,an,d).join(', ')}))}})}
+
+/* ---------- drawing the sheet: the same shapes become the preview and the PDF ---------- */
+const HW=[278,278,355,556,556,889,667,191,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,278,278,584,584,584,556,1015,667,667,722,722,667,611,778,722,278,500,667,556,833,722,778,667,778,722,667,611,722,667,944,667,667,611,278,278,278,469,556,333,556,556,500,556,556,278,556,556,222,222,500,222,833,556,556,556,556,333,500,278,556,500,722,500,500,500,334,260,334,584];
+const HB=[278,333,474,556,556,889,722,238,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,333,333,584,584,584,611,975,722,722,722,722,667,611,778,722,278,556,722,611,833,722,778,667,778,722,667,611,722,667,944,667,667,611,333,278,333,584,556,333,556,611,556,611,556,333,611,611,278,278,556,278,889,611,611,611,611,389,556,333,611,556,778,556,556,500,389,280,389,584];
+const tw=(t,s,b)=>{let w=0;for(const ch of String(t)){const c=ch.codePointAt(0);w+=c>=32&&c<127?(b?HB:HW)[c-32]:c===0x2014?1000:c===0xBD?834:c===0xA0?278:556}return w*s/1000};
+function wrap(t,s,w,b){const out=[];let l='';String(t).split(/[ \t\n]+/).filter(Boolean).forEach(x=>{const n=l?l+' '+x:x;if(tw(n,s,b)<=w||!l)l=n;else{out.push(l);l=x}});if(l)out.push(l);return out.length?out:['']}
+/* one page for each building; a big department gets two, so that the letters stay readable */
+function drawPages(r){return sheetPages(r).flatMap(pg=>{const one=drawSheetPage(pg);if(one.fs>=5.8)return[one];const h=Math.ceil(pg.rows.length/2),half=(a,b)=>drawSheetPage({...pg,rows:pg.rows.slice(a,b),sub:`${pg.sub}, ${a+1}–${b}`});return[half(0,h),half(h,pg.rows.length)]})}
+function drawSheetPage(pg){const W=842,H=595,M=22;
+  let ts=13;while(ts>8&&tw(pg.title,ts,1)>W-2*M)ts-=.5;
+  const top=M+ts+16,foot=32,avail=H-M-foot-top,DW=54,full=W-2*M,n=pg.cols.length,longest=Math.max(...pg.rows.map(x=>tw(x.off,8)));
+  const SM=.88,high=(a,lh)=>a.reduce((t,x)=>t+(x.i?lh*SM:lh),0),X=i=>M+DW+i*cw;
+  let fs=0,plan=null,CW,cw;
+  for(const share of [.45,.6,.8,1.05])for(let f=9.5;f>=4.9;f-=.1){const C=Math.max(64,Math.min(full*.26,longest*share+12)),w=(full-DW-C)/n,q=lay(f,C,w);if(f<=fs)break;if(q.tot<=avail||f<5.1){fs=f;plan=q;CW=C;cw=w;break}}
+  function lay(fs,CW,cw){const lh=fs*1.13,pad=fs*.2;
+   const cell=c=>c.flatMap(x=>wrap(x.t,x.i?fs*SM:fs,cw-5).map(t=>({t,i:x.i})));
+   const rows=pg.rows.map(x=>{const cells=x.cells.map(cell),off=wrap(x.off,fs*.95,CW-5);return{...x,cells,off,h:Math.max(off.length*lh*.95,...cells.map(c=>high(c,lh)))+pad*2}});
+   const h2=pg.cols.map(c=>[...wrap(c.label,fs,cw-5,1).map(t=>({t,b:1})),...wrap(`(${c.time})`,fs*.86,cw-4).map(t=>({t,s:.86})),...(c.note?wrap(c.note,fs*.86,cw-4).map(t=>({t,s:.86})):[])]);
+   let k=0;const h1=pg.areas.map(a=>{const w=cw*a.k;k+=a.k;return wrap(a.n,fs*1.05,w-5,1)});
+   const H1=Math.max(...h1.map(a=>a.length))*lh+pad*2,H2=Math.max(...h2.map(a=>a.length))*lh+pad*2;
+   return{lh,pad,rows,h1,h2,H1,H2,tot:H1+H2+rows.reduce((a,x)=>a+x.h,0)}}
+  const{lh,pad,rows,h1,h2,H1,H2}=plan,o=[],T=(t,x,y,s,f={})=>o.push({k:'t',t,x,y,s,...f}),stretch=Math.min(3,Math.max(0,(avail-plan.tot)/rows.length));
+  T(pg.title,W/2,M+ts*.8,ts,{b:1,c:1});T(pg.sub,W/2,M+ts+11,11,{b:1,c:1});
+  let y=top;const L=(x1,y1,x2,y2)=>o.push({k:'l',x1,y1,x2,y2}),B=(x,yy,w,h,f)=>o.push({k:'r',x,y:yy,w,h,f});
+  B(M,y,full,H1+H2,.92);
+  T('Date',M+DW/2,y+pad+fs*.85,fs,{b:1,c:1});T('C-Off',M+full-CW/2,y+pad+fs*.85,fs,{b:1,c:1});
+  let ci=0;const yB=[];pg.areas.forEach((a,i)=>{const x=X(ci),w=cw*a.k;h1[i].forEach((t,j)=>T(t,x+w/2,y+pad+fs*.9+j*lh,fs*1.05,{b:1,c:1}));yB.push(x);ci+=a.k});
+  h2.forEach((a,i)=>a.forEach((t,j)=>T(t.t,X(i)+cw/2,y+H1+pad+fs*.85+j*lh,fs*(t.s||1),{b:t.b,c:1})));
+  L(M+DW,y+H1,M+full-CW,y+H1);
+  const y0=y;y+=H1+H2;
+  rows.forEach(x=>{const h=x.h+stretch;if(x.hol)B(M,y,full,h,.95);L(M,y,M+full,y);const by=y+pad+stretch/2+fs*.85;
+   T(x.day,M+3,by,Math.min(fs,fs*(DW-5)/tw(x.day,fs,1)),{b:1});
+   x.cells.forEach((c,i)=>{let z=by;c.forEach(t=>{T(t.t,X(i)+3,t.i?z-lh*(1-SM)*.6:z,t.i?fs*SM:fs,{i:t.i});z+=t.i?lh*SM:lh})});
+   x.off.forEach((t,j)=>T(t,M+full-CW+3,by+j*lh*.95,fs*.95));y+=h});
+  L(M,y0,M+full,y0);L(M,y,M+full,y);L(M,y0,M,y);L(M+full,y0,M+full,y);L(M+DW,y0,M+DW,y);L(M+full-CW,y0,M+full-CW,y);
+  let q=0;pg.cols.forEach((c,i)=>{if(!i)return;const edge=yB.includes(X(i));L(X(i),edge?y0:y0+H1,X(i),y)});
+  const fy=Math.min(H-M-4,y+30);L(M+4,fy-10,M+150,fy-10);L(M+full-170,fy-10,M+full-4,fy-10);
+  T('Prepared by',M+77,fy,9,{c:1});T('Signature of HOD, Pediatrics',M+full-87,fy,9,{c:1});
+  return{W,H,o,name:pg.name,fs:plan.tot<=avail?fs:0}}
+function pageSVG(p){return`<svg class="a4" viewBox="0 0 ${p.W} ${p.H}" role="img" aria-label="Print preview, ${esc(p.name)}"><rect width="${p.W}" height="${p.H}" fill="#fff"/>${p.o.map(x=>x.k==='r'?`<rect x="${x.x.toFixed(1)}" y="${x.y.toFixed(1)}" width="${x.w.toFixed(1)}" height="${x.h.toFixed(1)}" fill="rgb(${x.f*100}%,${x.f*100}%,${x.f*100}%)"/>`:x.k==='l'?`<path d="M${x.x1.toFixed(1)} ${x.y1.toFixed(1)}L${x.x2.toFixed(1)} ${x.y2.toFixed(1)}" stroke="#000" stroke-width=".6"/>`:`<text x="${x.x.toFixed(1)}" y="${x.y.toFixed(1)}" font-size="${x.s.toFixed(2)}"${x.b?' font-weight="700"':''}${x.i?' font-style="italic"':''}${x.c?' text-anchor="middle"':''}>${esc(x.t)}</text>`).join('')}</svg>`}
+const WIN={0x2013:150,0x2014:151,0x2018:145,0x2019:146,0x201C:147,0x201D:148,0x2022:149,0x2026:133,0x20AC:128};
+function toPDF(r){const pages=drawPages(r);let odd=false;
+ const enc=t=>{let s='';for(const ch of String(t)){const c=ch.codePointAt(0);let b=c<127&&c>31?c:c>=160&&c<256?c:WIN[c];if(!b){odd=true;b=63}s+=b===40||b===41||b===92?'\\'+String.fromCharCode(b):b>126?'\\'+b.toString(8).padStart(3,'0'):String.fromCharCode(b)}return s};
+ const f=n=>(+n.toFixed(2)).toString(),objs=[];const add=s=>{objs.push(s);return objs.length};
+ add('');add('');const F=['Helvetica','Helvetica-Bold','Helvetica-Oblique'].map(n=>add(`<</Type/Font/Subtype/Type1/BaseFont/${n}/Encoding/WinAnsiEncoding>>`)),kids=[];
+ pages.forEach(p=>{let s='0.6 w\n';
+  p.o.forEach(x=>{if(x.k==='r')s+=`${f(x.f)} g ${f(x.x)} ${f(p.H-x.y-x.h)} ${f(x.w)} ${f(x.h)} re f 0 g\n`;
+   else if(x.k==='l')s+=`${f(x.x1)} ${f(p.H-x.y1)} m ${f(x.x2)} ${f(p.H-x.y2)} l S\n`;
+   else s+=`BT /F${x.b?2:x.i?3:1} ${f(x.s)} Tf ${f(x.c?x.x-tw(x.t,x.s,x.b)/2:x.x)} ${f(p.H-x.y)} Td (${enc(x.t)}) Tj ET\n`});
+  const c=add(`<</Length ${s.length}>>\nstream\n${s}endstream`);
+  kids.push(add(`<</Type/Page/Parent 2 0 R/MediaBox[0 0 ${p.W} ${p.H}]/Resources<</Font<</F1 ${F[0]} 0 R/F2 ${F[1]} 0 R/F3 ${F[2]} 0 R>>>>/Contents ${c} 0 R>>`))});
+ objs[0]='<</Type/Catalog/Pages 2 0 R>>';objs[1]=`<</Type/Pages/Count ${kids.length}/Kids[${kids.map(k=>k+' 0 R').join(' ')}]>>`;
+ const info=add(`<</Title<FEFF${[...(r.title+' - '+mName(r.month))].map(c=>{const n=c.charCodeAt(0);return n.toString(16).padStart(4,'0')}).join('').toUpperCase()}>>>`);
+ let out='%PDF-1.4\n',pos=[];objs.forEach((s,i)=>{pos.push(out.length);out+=`${i+1} 0 obj\n${s}\nendobj\n`});
+ const x=out.length;out+=`xref\n0 ${objs.length+1}\n0000000000 65535 f \n${pos.map(p=>String(p).padStart(10,'0')+' 00000 n \n').join('')}trailer\n<</Size ${objs.length+1}/Root 1 0 R/Info ${info} 0 R>>\nstartxref\n${x}\n%%EOF\n`;
+ const u=new Uint8Array(out.length);for(let i=0;i<out.length;i++)u[i]=out.charCodeAt(i)&255;
+ return{blob:new Blob([u],{type:'application/pdf'}),odd}}
+
+/* ---------- Word and Excel files ---------- */
+function zipFiles(files,type){const T=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;T[n]=c>>>0}
+ const crc=b=>{let c=0xFFFFFFFF;for(let i=0;i<b.length;i++)c=T[(c^b[i])&255]^(c>>>8);return(c^0xFFFFFFFF)>>>0};
+ const enc=new TextEncoder(),out=[],cen=[];let off=0;
+ for(const f of files){const nb=enc.encode(f.name),db=enc.encode(f.data),c=crc(db);
+  const h=new DataView(new ArrayBuffer(30));h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(6,0x0800,true);h.setUint16(12,0x21,true);h.setUint32(14,c,true);h.setUint32(18,db.length,true);h.setUint32(22,db.length,true);h.setUint16(26,nb.length,true);
+  out.push(new Uint8Array(h.buffer),nb,db);
+  const e=new DataView(new ArrayBuffer(46));e.setUint32(0,0x02014b50,true);e.setUint16(4,20,true);e.setUint16(6,20,true);e.setUint16(8,0x0800,true);e.setUint16(14,0x21,true);e.setUint32(16,c,true);e.setUint32(20,db.length,true);e.setUint32(24,db.length,true);e.setUint16(28,nb.length,true);e.setUint32(42,off,true);
+  cen.push(new Uint8Array(e.buffer),nb);off+=30+nb.length+db.length}
+ const cs=cen.reduce((a,b)=>a+b.length,0),z=new DataView(new ArrayBuffer(22));z.setUint32(0,0x06054b50,true);z.setUint16(8,files.length,true);z.setUint16(10,files.length,true);z.setUint32(12,cs,true);z.setUint32(16,off,true);
+ return new Blob([...out,...cen,new Uint8Array(z.buffer)],{type})}
+const xe=t=>String(t??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,'');
+const XH='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+function toDocx(r){
+ const P=(t,{sz=14,b=0,i=0,c=0}={})=>`<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="216" w:lineRule="auto"/>${c?'<w:jc w:val="center"/>':''}</w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/>${b?'<w:b/>':''}${i?'<w:i/>':''}<w:sz w:val="${sz}"/></w:rPr><w:t xml:space="preserve">${xe(t)}</w:t></w:r></w:p>`;
+ const TC=(w,body,{span=1,vm='',fill=''}={})=>`<w:tc><w:tcPr><w:tcW w:w="${w}" w:type="dxa"/>${span>1?`<w:gridSpan w:val="${span}"/>`:''}${vm?`<w:vMerge${vm==='r'?' w:val="restart"':''}/>`:''}${fill?`<w:shd w:val="clear" w:color="auto" w:fill="${fill}"/>`:''}</w:tcPr>${body||'<w:p/>'}</w:tc>`;
+ const W=15838,DW=950,pages=sheetPages(r),body=pages.map((pg,pi)=>{let sz=18,s2=15;
+  const CW=Math.max(1500,Math.min(3200,Math.round(Math.max(...pg.rows.map(x=>tw(x.off,6)))*20*.6)+200)),n=pg.cols.length,cw=Math.floor((W-DW-CW)/n),e='w:val="single" w:sz="4" w:space="0" w:color="000000"',bd=['top','left','bottom','right','insideH','insideV'].map(k=>`<w:${k} ${e}/>`).join('');
+  const fits=()=>{s2=Math.round(sz*.86);const a=sz/2,b=s2/2,w=cw/20-5,lh=1.05,hi=c=>c.reduce((t,x)=>t+wrap(x.t,x.i?b:a,w).length*(x.i?b:a)*lh,0);
+   const hd=Math.max(...pg.cols.map(c=>(wrap(c.label,a,w,1).length*a+wrap(`(${c.time})`,b,w).length*b+(c.note?wrap(c.note,b,w).length*b:0))*lh));
+   if(pg.rows.reduce((t,x)=>t+Math.max(wrap(x.day,a,DW/20-5,1).length*a*lh,wrap(x.off,b,CW/20-5).length*b*lh,...x.cells.map(hi))+.5,0)+hd+sz*.55+70<=525)return true};
+  while(sz>12&&!fits())sz--;if(sz<13){sz=15;s2=13}               // too long for one page: normal letters, on two pages
+  let t=`<w:tbl><w:tblPr><w:tblW w:w="${DW+CW+cw*n}" w:type="dxa"/><w:jc w:val="center"/><w:tblBorders>${bd}</w:tblBorders><w:tblLayout w:type="fixed"/><w:tblCellMar><w:left w:w="45" w:type="dxa"/><w:right w:w="45" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid><w:gridCol w:w="${DW}"/>${pg.cols.map(()=>`<w:gridCol w:w="${cw}"/>`).join('')}<w:gridCol w:w="${CW}"/></w:tblGrid>`;
+  t+=`<w:tr><w:trPr><w:tblHeader/></w:trPr>${TC(DW,P('Date',{b:1,c:1,sz}),{vm:'r',fill:'EAEAEA'})}${pg.areas.map(a=>TC(cw*a.k,P(a.n,{b:1,c:1,sz:sz+1}),{span:a.k,fill:'EAEAEA'})).join('')}${TC(CW,P('C-Off',{b:1,c:1,sz}),{vm:'r',fill:'EAEAEA'})}</w:tr>`;
+  t+=`<w:tr><w:trPr><w:tblHeader/></w:trPr>${TC(DW,'',{vm:'c',fill:'EAEAEA'})}${pg.cols.map(c=>TC(cw,P(c.label,{b:1,c:1,sz})+P('('+c.time+')',{c:1,sz:s2})+(c.note?P(c.note,{c:1,sz:s2}):''),{fill:'EAEAEA'})).join('')}${TC(CW,'',{vm:'c',fill:'EAEAEA'})}</w:tr>`;
+  pg.rows.forEach(x=>{const fill=x.hol?'F1F1F1':'';t+=`<w:tr><w:trPr><w:cantSplit/></w:trPr>${TC(DW,P(x.day,{b:1,sz}),{fill})}${x.cells.map(c=>TC(cw,c.map(z=>P(z.t,{i:z.i,sz:z.i?s2:sz})).join(''),{fill})).join('')}${TC(CW,P(x.off,{sz:s2}),{fill})}</w:tr>`});
+  return P(pg.title,{b:1,c:1,sz:22})+P(pg.sub,{b:1,c:1,sz:20})+P('',{sz:8})+t+'</w:tbl>'+P('',{sz:16})+P('',{sz:16})
+   +`<w:p><w:pPr><w:tabs><w:tab w:val="right" w:pos="${W}"/></w:tabs></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/><w:sz w:val="18"/></w:rPr><w:t>Prepared by: ____________________</w:t></w:r><w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/><w:sz w:val="18"/></w:rPr><w:tab/><w:t>Signature of HOD, Pediatrics: ____________________</w:t></w:r></w:p>`
+   +(pi<pages.length-1?'<w:p><w:r><w:br w:type="page"/></w:r></w:p>':'')}).join('');
+ const R='http://schemas.openxmlformats.org';
+ return zipFiles([
+  {name:'[Content_Types].xml',data:`${XH}<Types xmlns="${R}/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>`},
+  {name:'_rels/.rels',data:`${XH}<Relationships xmlns="${R}/package/2006/relationships"><Relationship Id="rId1" Type="${R}/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`},
+  {name:'word/document.xml',data:`${XH}<w:document xmlns:w="${R}/wordprocessingml/2006/main"><w:body>${body}<w:sectPr><w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/><w:pgMar w:top="500" w:right="500" w:bottom="500" w:left="500" w:header="300" w:footer="300" w:gutter="0"/></w:sectPr></w:body></w:document>`}],
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document')}
+function toXlsx(r){const an=analyze(r),nm=nameMap(r),R='http://schemas.openxmlformats.org',col=i=>{let s='';i++;while(i){s=String.fromCharCode(65+(i-1)%26)+s;i=(i-1)/26|0}return s};
+ const cell=(v,ri,ci,st)=>typeof v==='number'?`<c r="${col(ci)}${ri}" s="${st}"><v>${v}</v></c>`:`<c r="${col(ci)}${ri}" t="inlineStr" s="${st}"><is><t xml:space="preserve">${xe(v)}</t></is></c>`;
+ const sheet=(rows,widths,freeze)=>`${XH}<worksheet xmlns="${R}/spreadsheetml/2006/main"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView workbookViewId="0"><pane xSplit="1" ySplit="${freeze}" topLeftCell="B${freeze+1}" activePane="bottomRight" state="frozen"/></sheetView></sheetViews><cols>${widths.map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${rows.map((x,i)=>`<row r="${i+1}">${x.v.map((v,j)=>cell(v,i+1,j,j===0&&!x.s?1:x.s||0)).join('')}</row>`).join('')}</sheetData><pageMargins left="0.3" right="0.3" top="0.4" bottom="0.4" header="0.2" footer="0.2"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/></worksheet>`;
+ const A=[{s:1,v:['Date',...r.cols.map(c=>`${c.area}\n${c.label} (${c.time})`),'C-Off']}];
+ for(let d=1;d<=r.D;d++)A.push({s:holR(r,d)?2:0,v:[stampDay(r,d),...r.cols.map(c=>cellLines(r,an,nm,d,c).map(x=>x.t).join('\n')),coff(r,an,d).join(', ')]});
+ const B=[{s:1,v:['Name','Year','Works in','Main area','Duties','Nights','OPD','6-hr duties','Hours','C-Off','Full days off','Half days off','Days in main area','Outside own building','C-Off dates']},
+  ...r.people.map(p=>{const s=an.S[p.id];return{v:[p.name,p.year?YR[p.year]:'',sideName(r,p.side),(p.main||[]).map(a=>shortA(areaName(r,a))).join(' + '),s.duty,s.night,s.opd,s.six,s.hours,s.coff,s.full,s.hd.length,s.mainD,s.cross,offDates(s)]}})];
+ return zipFiles([
+  {name:'[Content_Types].xml',data:`${XH}<Types xmlns="${R}/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`},
+  {name:'_rels/.rels',data:`${XH}<Relationships xmlns="${R}/package/2006/relationships"><Relationship Id="rId1" Type="${R}/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`},
+  {name:'xl/workbook.xml',data:`${XH}<workbook xmlns="${R}/spreadsheetml/2006/main" xmlns:r="${R}/officeDocument/2006/relationships"><sheets><sheet name="${xe(mName(r.month))}" sheetId="1" r:id="rId1"/><sheet name="Totals" sheetId="2" r:id="rId2"/></sheets></workbook>`},
+  {name:'xl/_rels/workbook.xml.rels',data:`${XH}<Relationships xmlns="${R}/package/2006/relationships"><Relationship Id="rId1" Type="${R}/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="${R}/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/><Relationship Id="rId3" Type="${R}/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`},
+  {name:'xl/styles.xml',data:`${XH}<styleSheet xmlns="${R}/spreadsheetml/2006/main"><fonts count="2"><font><sz val="10"/><name val="Arial"/></font><font><b/><sz val="10"/><name val="Arial"/></font></fonts><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE5EEF9"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF3F0E6"/></patternFill></fill></fills><borders count="2"><border/><border><left style="thin"/><right style="thin"/><top style="thin"/><bottom style="thin"/></border></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="3">${[[0,0],[1,2],[0,3]].map(([f,l])=>`<xf fontId="${f}" fillId="${l}" borderId="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>`).join('')}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`},
+  {name:'xl/worksheets/sheet1.xml',data:sheet(A,[11,...r.cols.map(()=>17),26],1)},
+  {name:'xl/worksheets/sheet2.xml',data:sheet(B,[18,10,15,24,8,8,7,9,8,7,9,9,12,12,26],1)}],
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')}
+
+const offDates=s=>[...s.offD.map(d=>[d,'']),...s.hd.map(d=>[d,'\u00a0½'])].sort((a,b)=>a[0]-b[0]).map(x=>x[0]+x[1]).join(', ');
+/* 4 (3 full, 2 half) */
+const offSay=s=>hv(s.coff)+(s.hd.length?` (${s.full} full, ${s.hd.length} half)`:'');
+
+/* ---------- text for WhatsApp ---------- */
+const sideName=(r,id)=>id==='opd'?'OPD':((r.sides||[]).find(s=>s.id===id)||{}).name||'Any building';
+function clusters(r){const par={};r.cols.forEach(c=>{if(par[c.aid]==null)par[c.aid]=c.aid});const f=x=>par[x]===x?x:f(par[x]);
+ r.units.forEach(u=>u.areas.forEach(a=>{const b=u.areas[0];if(par[a]!=null&&par[b]!=null&&f(a)!==f(b))par[f(a)]=f(b)}));
+ const out=[];r.cols.forEach(c=>{const k=f(c.aid);let g=out.find(x=>x.k===k);if(!g)out.push(g={k,side:c.side,areas:[],cols:[],units:[]});if(!g.areas.includes(c.aid))g.areas.push(c.aid);g.cols.push(c);const u=c.unit&&r.units.find(x=>x.key===c.unit);if(u&&!g.units.includes(u))g.units.push(u)});
+ out.forEach(g=>{g.name=g.areas.map(a=>shortA(areaName(r,a))).join(' + ');g.day=g.units.filter(u=>!u.night&&!u.opdLike);g.night=g.units.filter(u=>u.night);g.opd=g.units.filter(u=>u.opdLike);g.covers=g.cols.filter(c=>!c.unit)});
+ return out}
+const dayLabel=(r,u,g,d)=>{if(d&&longDay(r,u,d))return'';if(d&&relief(r,d,u))return'Morning';if(!u.half&&g.day.length<2)return'';const c=r.cols.filter(c=>c.unit===u.key);return[...new Set(c.map(x=>x.label.replace(/\s*\(.*\)/,'')))].join(' + ')};
+function dayText(r,an,d,full){const nm=nameMap(r),L=[full?`*${WD[wd(r.month,d)]}, ${d} ${mName(r.month)}*`:`*${d} ${WD[wd(r.month,d)]}*`],who=u=>(r.asg[d][u.key]||[]).map(id=>id?nm[id]:'(empty)').join(', ');
+ clusters(r).forEach(g=>{const p=[];
+  g.day.forEach(u=>{const t=who(u);if(!t&&(u.opt||u.skipHol||u.onlyHol))return;const l=dayLabel(r,u,g,d),ex=g.areas.flatMap(a=>u.eveAreas.includes(a)?extras(r,d,a,nm):[]).map(x=>x.rel?` | Evening: ${x.name}`:` + ${x.name} (${g.areas.length>1?shortA(areaName(r,x.aid))+' ':''}evening)`).join('');p.push((l?l+': ':'')+t+ex)});
+  g.opd.forEach(u=>{const t=who(u);if(t)p.push(t)});
+  const n=g.night.map(who).filter(Boolean).join(', ');if(n)p.push('Night: '+n);
+  if(p.length)L.push(`${g.name}: ${p.join(' | ')}`)});
+ const c=coff(r,an,d);if(c.length)L.push('C-Off: '+c.join(', '));return L.join('\n')}
+const monthText=(r,an)=>`*${r.title}*\n*${mName(r.month)}*\n\n`+Array.from({length:r.D},(_,i)=>dayText(r,an,i+1)).join('\n\n');
+function personText(r,an,id){const s=an.S[id],p=r.people.find(x=>x.id===id),L=[`*${p.name} – ${mName(r.month)}*`];
+ for(let d=1;d<=r.D;){const x=an.status[d][id];let e=d;
+  if(x.k){while(e<r.D&&an.status[e+1][id].k===x.k&&(an.status[e+1][id].ev||'')===(x.ev||'')&&!an.status[e+1][id].hc===!x.hc&&!an.status[e+1][id].rl===!x.rl&&longDay(r,an.um[x.k],e+1)===longDay(r,an.um[x.k],d))e++;const u=an.um[x.k];L.push(`${d}${e>d?'–'+e:''} ${WD[wd(r.month,d)]}${e>d?'–'+WD[wd(r.month,e)]:''}: ${x.rl?mornD(u):shortD(r,u,d)}${x.ev?' + '+shortA(areaName(r,x.ev))+' evening':x.hc?' (½ C-Off)':''}`)}
+  else if(x.t!=='N'&&x.t!=='X')L.push(`${d} ${WD[wd(r.month,d)]}: C-Off`);
+  d=e+1}
+ L.push(`Total: ${s.duty} duties, ${s.night} nights, C-Off ${offSay(s)}`);return L.join('\n')}
+
+/* ---------- small helpers ---------- */
+const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const IC={share:'<path d="M10 13V3M6.5 6.5 10 3l3.5 3.5M4 11v5.5h12V11"/>',undo:'<path d="M7.5 4.5 4 8l3.500 3.500M4.500 8H12a4 4 0 0 1 0 8H8"/>',plus:'<path d="M10 4v12M4 10h12"/>',ok:'<path d="m4 10.500 4 4 8-9"/>',warn:'<path d="M10 3 2.500 16.500h15zM10 8.500v3.500M10 14.200v.1"/>',bad:'<circle cx="10" cy="10" r="7.500"/><path d="m7.300 7.300 5.400 5.400M12.700 7.300l-5.400 5.400"/>',right:'<path d="m8 4.500 5.500 5.500L8 15.500"/>',left:'<path d="M12 4.500 6.500 10l5.500 5.500"/>',x:'<path d="m5 5 10 10M15 5 5 15"/>',file:'<path d="M5 2.500h6.500L15 6v11.500H5zM11 2.500V6.500h4M7.500 10.500h5M7.500 13.500h5"/>',grid:'<path d="M3 4h14v12H3zM3 8h14M3 12h14M8 4v12"/>',chat:'<path d="M3 4h14v9.500H9L5.500 17v-3.500H3z"/>',copy:'<path d="M7 7h9.500v9.500H7zM13 7V3.500H3.500V13H7"/>',redo:'<path d="M15.500 8a6 6 0 1 0 .5 4M16 3.500V8h-4.500"/>',spark:'<path d="M10 2.500v4M10 13.500v4M2.500 10h4M13.500 10h4M5 5l2 2M13 13l2 2M15 5l-2 2M7 13l-2 2"/>',swap:'<path d="M4 7h11l-3-3M16 13H5l3 3"/>',half:'<circle cx="10" cy="10" r="7"/><path d="M10 3a7 7 0 0 1 0 14z" fill="currentColor"/>'};
+const ic=(n,c='')=>`<svg class="ic ${c}" viewBox="0 0 20 20" aria-hidden="true">${IC[n]}</svg>`;
+const today=()=>new Date();
+const nb=h=>h.replace(/>[^<]*C-Off[^<]*</g,t=>t.replace(/C-Off/g,'C-\u2060Off')); // never split the word at its hyphen
+const KEY='dutyRosterMaker.v3',OLD='dutyRosterMaker.v2';
+const ls={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v);return true}catch(e){return false}}};
+
+/* ---------- saved data ---------- */
+function tidy(s){s.rules={...{nightBlock:6,maxRuns:0,coff:4,opdNights:5,outside:null,maxConsec:6,half:'auto',swap:6},...s.rules};s.months=s.months||{};s.links=s.links||[];s.sides=s.sides||SIDES();
+ s.people.forEach(p=>{p.main=Array.isArray(p.main)?p.main.filter(id=>s.areas.some(a=>a.id===id)):[];p.year=+p.year||0;p.side=p.side||'';p.h6=Math.max(0,+p.h6||0)});
+ Object.values(s.months).forEach(m=>{m.hol=m.hol||[];m.offs=m.offs||{}});return ruleUpdate(s)}
+function load(){const j=ls.get(KEY);if(j)try{const s=JSON.parse(j);if(s&&s.v===3&&Array.isArray(s.areas)&&Array.isArray(s.people))return tidy(s)}catch(e){}
+ const o=ls.get(OLD);if(o)try{const s=migrate2(JSON.parse(o));if(s){s.rev=1;Object.values(s.months).forEach(m=>m.rev=1);return tidy(s)}}catch(e){}
+ return defaults(today())}
+let st=load();
+const app={tab:'staff',sub:'day',day:0,doc:'',side:'',hi:'',zoom:false,keep:true,past:true};
+const cur=()=>monthData(st,st.month);
+const person=id=>st.people.find(p=>p.id===id),areaOf=id=>st.areas.find(a=>a.id===id);
+const named=()=>st.people.filter(p=>p.name.trim());
+const sigOf=m=>{const d=monthData(st,m),z=a=>[...(a||[])].sort((x,y)=>x-y);return JSON.stringify([named().map(p=>[p.id,p.year,p.side,p.main,p.noNight?1:0,p.h6,z(d.offs[p.id])]),st.areas.map(a=>[a.id,a.on?1:0,a.side,a.linkME?1:0,a.eveMax,a.eveningTo,a.pref,a.noYear,a.opd?1:0,a.half===false?0:1,a.slots.map(s=>[s.id,s.start,s.end,s.need,s.max||0,s.mode,s.skipHol?1:0])]),st.links,st.rules,z(d.hol)])};
+const isStale=m=>{const r=monthData(st,m).res;return!!r&&(r.old||r.sig!==sigOf(m))&&m>=monthOf(today())};
+/* the settings and every month are separate parts; each keeps the time of its last real change */
+const partsOf=s=>{const{months,month,rev,seed,...set}=s,o={set};for(const m in months){const{rev:_,...x}=months[m];o['m-'+m]=x}return o};
+const revOf=k=>(k==='set'?st.rev:(st.months[k.slice(2)]||{}).rev)||0,BLANK=JSON.stringify(blankMonth());
+let seen={};const note=()=>{seen={};const p=partsOf(st);for(const k in p)seen[k]=JSON.stringify(p[k])};note();
+function save(){const p=partsOf(st),t=Date.now();for(const k in p){const j=JSON.stringify(p[k]);if(seen[k]===j)continue;const only=seen[k]===undefined&&j===BLANK;seen[k]=j;if(only)continue;if(k==='set')st.rev=t;else st.months[k.slice(2)].rev=t}
+ saveLocal();cloud.push()}
+function saveLocal(){if(!ls.set(KEY,JSON.stringify(st))&&!app.noSave){app.noSave=1;toast('This browser is not keeping data. Save a copy from the Rules tab.')}}
+/* new names and titles show at once in rosters that are already made */
+function rename(){const m0=monthOf(today());for(const m in st.months){const r=st.months[m].res;if(!r||r.old||(m<m0&&m!==st.month))continue;r.title=st.title;
+  r.people.forEach(p=>{const q=person(p.id);if(q&&q.name.trim())p.name=q.name.trim()});r.areas.forEach(a=>{const q=areaOf(a.id);if(q)a.name=q.name});r.sides=st.sides.map(s=>({...s}));
+  const nu=buildUnits(st);r.units.forEach(u=>{const q=nu.find(x=>x.key===u.key);if(q){u.name=q.name;u.short=q.short}});if(r.units.every(u=>nu.some(x=>x.key===u.key)))r.cols=buildCols(st,r.units)}}
+const undoS=[];
+const snap=l=>{undoS.push({l,s:JSON.stringify(st)});if(undoS.length>12)undoS.shift()};
+function undoLast(){const u=undoS.pop();if(!u)return;st=JSON.parse(u.s);save();render();toast(u.l+' undone')}
+
+/* ---------- a private copy in the owner's Claude account, when the page is allowed one ---------- */
+const cloud={ref:null,ready:false,rev:{},busy:{},base:{},t:0,ok:false,
+ async start(){for(const k in partsOf(st))this.base[k]=revOf(k);
+  try{const c=window.claude;if(!c||!c.use)return;const[user,db]=await Promise.all([c.use('user'),c.use('db')]);if(!user||!db)return;const id=await user.id();if(!id)return;
+   this.ref=db.collection('data/users/'+id);this.ref.onSnapshot(s=>{if(!(s.metadata&&(s.metadata.fromCache||s.metadata.hasPendingWrites)))this.take(s.docs)},()=>{this.ref=null;this.say(false)})}catch(e){}},
+ say(ok){this.ok=ok;const c=$('#cl');if(c)c.textContent=savedText()},
+ take(docs){if(work){setTimeout(()=>this.take(docs),1200);return}
+  const first=!this.ready;let ch=false;this.ready=true; // the newer copy of each part wins
+  docs.forEach(d=>{const v=d.exists&&d.data();if(!v||typeof v.j!=='string')return;const k=d.id,rev=+v.rev||0;this.rev[k]=rev;
+   if(rev<=(first?this.base[k]||0:revOf(k)))return;let o;try{o=JSON.parse(v.j)}catch(e){return}
+   if(k==='set'){if(!Array.isArray(o.people)||!Array.isArray(o.areas))return;const was=st;st=tidy({...o,rev,month:first&&was.sample&&v.month||was.month,months:was.months,seed:was.seed});ch=true}
+   else if(/^m-\d{4}-\d\d$/.test(k)){st.months[k.slice(2)]={...o,rev};ch=true}});
+  if(ch){tidy(st);note();saveLocal();undoS.length=0;sheet?closeSheet():render()}
+  this.say(true);this.push()},
+ push(){if(!this.ref||!this.ready||st.sample)return;clearTimeout(this.t);this.t=setTimeout(()=>{const p=partsOf(st);
+   for(const k in p){const rev=revOf(k);if(rev<=(this.rev[k]||0)||this.busy[k])continue;const j=JSON.stringify(p[k]);if(j.length>200000)continue;this.busy[k]=1;
+    this.ref.doc(k).set({rev,month:st.month,j}).then(()=>{this.busy[k]=0;this.rev[k]=Math.max(rev,this.rev[k]||0);this.say(true);if(revOf(k)>rev)this.push()},
+     e=>{this.busy[k]=0;this.say(false);if(e&&e.code==='unavailable'&&!this.again){this.again=1;setTimeout(()=>{this.again=0;this.push()},4000+Math.random()*4000)}})}},1200)}};
+const savedText=()=>cloud.ok?'Saved on this device and privately in your Claude account, so your other devices show the same roster.':'Saved on this phone or computer only. Save a copy now and then.';
+
+/* ---------- message bar, sheets ---------- */
+let toastT=0;
+function toast(t,btn,act){const b=$('#toast');b.innerHTML=`<span>${esc(t)}</span>${btn?`<button data-a="toastBtn">${esc(btn)}</button>`:''}`;toast.act=act;b.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>b.classList.remove('on'),btn?8000:3800)}
+let sheet=null,backTo=null;
+function openSheet(kind,arg={}){$('#toast').classList.remove('on');if(!sheet)backTo=document.activeElement;sheet={kind,arg};$('#ov').classList.add('on');document.body.style.overflow='hidden';drawSheet();$('.sb').scrollTop=0;$('#shT').focus({preventScroll:true})}
+function closeSheet(){if(!sheet)return;sheet=null;$('#ov').classList.remove('on');document.body.style.overflow='';render();if(backTo&&backTo.dataset){const q=sel(backTo);const e=q&&$(q);if(e)e.focus({preventScroll:true})}}
+const sel=e=>{if(!e||!e.dataset)return'';if(e.id)return'#'+CSS.escape(e.id);const k=Object.entries(e.dataset);return k.length?k.map(([a,v])=>`[data-${a.replace(/[A-Z]/g,c=>'-'+c.toLowerCase())}="${CSS.escape(v)}"]`).join(''):''};
+function drawSheet(){const s=SH[sheet.kind](sheet.arg),b=$('.sb'),y=b.scrollTop,f=sel(document.activeElement);$('#shT').textContent=s.t;$('#shN').innerHTML=s.nav||'';b.innerHTML=nb(s.h);b.scrollTop=y;if(f&&$('#ov').contains($(f)))$(f).focus({preventScroll:true})}
+const upd=()=>{sheet?drawSheet():render()};
+/* after typing: nothing is redrawn, so the tap that ended the typing is not lost */
+const typed=()=>{save();if(sheet)$('#shT').textContent=SH[sheet.kind](sheet.arg).t;act()};
+
+/* ---------- controls ---------- */
+const step=(a,v,o={})=>`<span class="st"><button data-a="${a}" data-k="-1" ${o.x||''} aria-label="Less" ${v===o.min?'disabled':''}>−</button><output>${v==null?o.none||'Auto':o.zero&&v===0?o.zero:v}</output><button data-a="${a}" data-k="1" ${o.x||''} aria-label="More" ${v===o.max?'disabled':''}>+</button></span>`;
+const sw=(a,on,label,x='')=>`<button class="sw" role="switch" aria-checked="${!!on}" aria-label="${esc(label)}" data-a="${a}" ${x}></button>`;
+const seg=(a,opts,v,x='')=>`<div class="seg">${opts.map(([k,l])=>`<button data-a="${a}" data-v="${esc(k)}" ${x} aria-pressed="${String(k)===String(v)}">${esc(l)}</button>`).join('')}</div>`;
+const calen=(m,a,on,o={})=>`<div class="cal">${WD.map(w=>`<u>${w}</u>`).join('')}${'<span></span>'.repeat(wd(m,1))}${Array.from({length:daysIn(m)},(_,i)=>i+1).map(d=>`<button data-a="${a}" data-d="${d}" class="${wd(m,d)===0?'su':''}" aria-pressed="${on(d)}" aria-label="${d} ${MON[ym(m)[1]-1]}" ${o.dis&&o.dis(d)?'disabled':''}>${d}</button>`).join('')}</div>`;
+const sName=id=>id==='opd'?'Mainly OPD':(st.sides.find(s=>s.id===id)||{}).name||'Any building';
+const mainText=p=>(p.main||[]).map(id=>shortA((areaOf(id)||{}).name)).join(', then ');
+const round1=x=>x>=9.5?Math.round(x):Math.round(x*2)/2;
+
+/* ---------- 1 staff ---------- */
+function vStaff(){
+ const L=st.people,g=[...st.sides.map(s=>[s.id,s.name]),['opd','Mainly OPD'],['','Any building']],md=cur();
+ const row=p=>{const o=(md.offs[p.id]||[]).filter(d=>d<=daysIn(st.month)),fl=[o.length?'Off '+o.join(', '):'',p.h6?`6-hour duties: ${p.h6}`:'',p.noNight?'No nights':''].filter(Boolean);
+  return`<button class="pr" data-a="person" data-id="${p.id}"><span class="yb y${p.year||0}">${p.year?YS[p.year]:'–'}</span><span><b>${esc(p.name||'No name yet')}</b><span class="m">${esc([mainText(p)||'No main area',...fl].join(' · '))}</span></span>${ic('right')}</button>`};
+ const list=g.map(([id,n])=>{const a=L.filter(p=>(p.side||'')===id);return a.length?`<div class="gh">${esc(n)} · ${a.length}</div>${a.map(row).join('')}`:''}).join('');
+ const rq=named().filter(p=>(md.offs[p.id]||[]).length),hol=['Sundays',...md.hol.filter(d=>wd(st.month,d)!==0).map(d=>d+' '+mShort(st.month))].join(', ');
+ return`<div class="two"><div>${st.sample?`<div class="stl"><span>These are sample names.</span><button class="btn s" data-a="addP">Put in your doctors</button></div>`:''}
+ <div class="hd" style="margin-top:2px"><h2>Staff <span class="mut" style="font-size:18px;font-weight:600">${L.length}</span></h2><button class="btn s p" data-a="addP">${ic('plus')}Add</button></div>
+ ${list||`<div class="empty"><h3>No doctors yet</h3><p class="mut">Add the names, then set year and area for each.</p></div>`}
+ ${L.length?`<p style="padding-top:12px"><button class="btn q d s" data-a="delAll">Remove all names</button></p>`:''}</div>
+ <aside class="asd">${fcard()}
+ <button class="line lb" data-a="hols"><span><b style="font-weight:600">Holidays</b> <span class="mut">${esc(hol)}</span></span>${ic('right','mut')}</button>
+ <button class="line lb" data-a="offs"><span><b style="font-weight:600">Off days asked</b> <span class="mut">${rq.length?esc(rq.map(p=>`${p.name} ${(md.offs[p.id]||[]).join(', ')}`).join(' · ')):'none yet'}</span></span>${ic('right','mut')}</button></aside></div>`}
+function fcard(){const f=forecast(st,st.month),TC=+st.rules.coff||0;if(!f.n)return'';
+ const k=f.short?2:1,lo=Math.max(0,Math.floor(f.offEach*k+.05)/k),hi=Math.max(lo,Math.ceil(f.offEach*k-.05)/k),short=f.share<0,need=Math.ceil(f.work/(f.D-1));
+ const rows=[...f.sides.map(s=>[s.name,s.have,s.needDocs]),...(f.common?[[ 'OPD',f.opd,f.opdNeed]]:[])],low=f.sides.filter(s=>s.needDocs-s.have>.6),N=[],split=f.any<f.n;
+ if(split&&!short&&low.length&&f.any<low.reduce((a,s)=>a+s.needDocs-s.have,0)-.5)N.push(['warn',st.rules.outside===0?`${low.map(s=>s.name).join(' and ')} ${low.length>1?'are':'is'} short, and help from the other building is switched off in Rules. Some posts will stay empty.`:`${low.map(s=>s.name).join(' and ')} ${low.length>1?'are':'is'} short of about ${plural(Math.max(1,Math.round(low.reduce((a,s)=>a+s.needDocs-s.have,0))),'doctor')}. The others will help there a few days each.`]);
+ f.thin.slice(0,2).forEach(t=>N.push(['warn',`${t.u}: only ${plural(t.n,'doctor')} may do it.`]));
+ f.crowd.slice(0,3).forEach(c=>N.push(['warn',`${c.d} ${mShort(st.month)}: ${c.names.join(', ')} asked off. That is more than can be free, so a post may stay empty.`]));
+ return`<div class="fc"><div class="top"><span class="big">${short?plural(f.n,'doctor').split(' ')[0]:lo===hi?hv(lo):hv(lo)+'–'+hv(hi)}</span><span>${short?`<b>doctors are too few</b><span class="sm mut" style="display:block">About ${Math.ceil(-f.share*f.n)} posts would stay empty. ${mShort(st.month)} needs at least ${need}.</span>`:`<b>C-Off each in ${MON[ym(st.month)[1]-1]}</b><span class="sm mut" style="display:block">${plural(f.n,'doctor')}, about ${round1(f.perDay)} busy every day</span>`}</span></div>
+ ${split?`<div class="bal">${rows.map(([n,h,x])=>`<div class="${x-h>.6?'lo':''}"><span>${esc(n)}</span><i><b style="width:${Math.max(4,Math.min(100,100*h/Math.max(.5,x)))}%"></b></i><span class="nw">has ${h}, needs ${round1(x)}</span></div>`).join('')}${f.any?`<p class="sm mut">${plural(f.any,'doctor')} can go to any building.</p>`:''}</div>`:''}
+ ${f.short&&st.rules.half!=='on'?`<div class="note mut">${ic('half')}<span>${short?'Doctors are too few':`Only about ${round1(f.fullEach)} full days off each`}. So a day with one shift counts as ½ C-Off, with the evening free, until a doctor has ${f.goal}.</span></div>`:''}
+ ${N.map(([i,t])=>`<div class="note ambT">${ic(i)}<span>${esc(t)}</span></div>`).join('')}</div>`}
+
+/* ---------- 2 areas ---------- */
+function vAreas(){return`<div class="two"><div><h2>Areas</h2><p class="mut" style="margin:5px 0 6px">Switch off any area you do not want filled. Tap one to change its shifts and limits.</p>
+ ${st.areas.map(a=>{const off=s=>s.mode==='no'||s.mode==='hol',no=a.slots.filter(off),yes=a.slots.filter(s=>!off(s)),me=a.linkME&&yes.filter(s=>!isNight(s)).length>1;
+  const t=[[...yes.filter(s=>!isNight(s)).map(s=>s.label.replace(/\s*\(.*\)/,''))].join(me?' + ':', '),yes.some(isNight)?'Night':''].filter(Boolean).join(', '),fl=[...no.map(s=>`${s.label.replace(/\s*\(.*\)/,'')}: ${s.cover||'not posted'}${s.mode==='hol'?', a resident on Sundays and holidays':''}`),(a.noYear||[]).length?`never ${a.noYear.map(y=>YS[y]).join(', ')} years`:'',(a.pref||[]).length?`prefers ${a.pref.map(y=>YS[y]).join(', ')} years`:''].filter(Boolean);
+  return`<div class="ar ${a.on?'':'o'}">${sw('aon',a.on,'Post duty in '+a.name,`data-id="${a.id}"`)}<button class="t" data-a="area" data-id="${a.id}"><b>${esc(a.name)}</b><span class="mut sm">${esc([t,...fl].join(' · '))}</span></button>${ic('right','mut')}</div>`}).join('')}
+ <p style="padding-top:14px"><button class="btn s" data-a="aadd">${ic('plus')}Add area</button></p></div>
+ <div><h2>Same doctor for both</h2><p class="mut" style="margin:5px 0 4px">These shifts always go to one person.</p>
+ ${st.links.map((l,i)=>slotName(l.a)&&slotName(l.b)?`<div class="line"><span>${esc(slotName(l.a))} <span class="mut">with</span> ${esc(slotName(l.b))}</span><button class="ib" data-a="ldel" data-i="${i}" aria-label="Remove">${ic('x')}</button></div>`:'').join('')||'<p class="mut">None yet.</p>'}
+ <p style="padding-top:12px"><button class="btn s" data-a="lnew">${ic('plus')}Join two shifts</button></p>
+ <h2 style="margin-top:28px">Buildings</h2>${st.sides.map(s=>`<label class="f"><span class="l">${esc(st.areas.filter(a=>a.side===s.id).map(a=>shortA(a.name)).join(', ')||'No areas')}</span><input id="sd-${s.id}" data-c="sname" data-id="${s.id}" value="${esc(s.name)}"></label>`).join('')}</div></div>`}
+function slotName(k){const[a,s]=k.split(':'),A=areaOf(a),S=A&&A.slots.find(x=>x.id===s);return S?shortA(A.name)+' '+S.label.replace(/\s*\(.*\)/,'').toLowerCase():null}
+
+/* ---------- 3 rules ---------- */
+const RL=[['nightBlock','Nights in a row',r=>`Runs of ${r.nightBlock-1}–${r.nightBlock} nights, then a free day.`,{min:5,max:15}],
+ ['coff','Most C-Off in a month',()=>'Shared equally. Asked days count first.',{min:0,max:12,zero:'No limit'}],
+ ['half'],
+ ['swap','OPD doctor takes an area’s evening',r=>`At most this many days a month in each area, such as PICU or Nursery. On other days the day doctor stays till evening, and the OPD doctor joins him.`,{min:0,max:26,zero:'Never'}],
+ ['maxRuns','Night runs in a month',r=>r.maxRuns?`Never more than ${r.maxRuns}, even if a night stays empty.`:'Two each. A third only if a night would stay empty.',{min:null,max:6}],
+ ['opdNights','Nights for Mainly OPD doctors',r=>r.opdNights?'One short run a month, in their main area.':'They do no nights.',{min:0,max:12}],
+ ['outside','Help in the other building',r=>r.outside==null?'Only when that building is short, shared out.':r.outside?`At most ${plural(r.outside,'duty','duties')} each in a month.`:'Never. A short building keeps empty posts.',{min:null,max:20,zero:'Never'}],
+ ['maxConsec','Working days in a row',()=>'The aim before a free day comes.',{min:3,max:14}]];
+function halfRow(){const h=st.rules.half,g=offGoal(st.rules),one=buildUnits(shortView(st)).filter(u=>u.hf&&!u.opt).map(u=>u.short),f=isShort(st,st.month),M=MON[ym(st.month)[1]-1];
+ const t=h==='off'?'Never used. The OPD doctor also helps in an area in the evening, and only full days off count.':`${h==='on'?'Used in every month.':`Used only in a month with too few doctors for ${g} full C-Offs each.`} A doctor who only does ${listAnd(one).replace(/ and (?!.* and )/,' or ')||'one shift'} gets ½. When an OPD doctor takes over an area’s evening, that area’s day doctor is free after the morning and also gets ½. Up to ${g} C-Off in all.`;
+ return`<div class="sx c"><span>½ C-Off for a day with one shift<small>${esc(t)}</small>${h==='auto'?`<small><b>${M}: ${f?'too few doctors, so it is used':'enough doctors, so it is not used'}.</b></small>`:''}</span>${seg('half',[['auto','Auto'],['on','Always'],['off','Never']],h)}</div>`}
+function vRules(){const r=st.rules,few=isShort(st,st.month),ny=[1,2,3].map(y=>[y,st.areas.filter(a=>a.on&&(a.noYear||[]).includes(y)).map(a=>shortA(a.name))]).filter(x=>x[1].length),op=st.areas.filter(a=>a.on&&(a.eveningTo||[]).length).map(a=>shortA(a.name));
+ return`<div class="two"><div><h2>Rules</h2>${RL.map(([k,t,d,o])=>k==='half'?halfRow():`<div class="sx"><span>${t}<small>${esc(d(r))}</small></span>${step('rule',r[k]===0&&k==='maxRuns'?null:r[k],{...o,x:`data-v="${k}"`})}</div>`).join('')}
+ <label class="f"><span class="l">Title on the printed roster</span><input id="title" data-c="title" value="${esc(st.title)}"></label>
+ <h2 style="margin-top:28px">Your data</h2><p class="mut" id="cl" style="margin:5px 0 10px">${savedText()}</p>
+ <div class="seg"><button data-a="backup">Save a copy</button><button data-a="restore">Open a copy</button></div><input type="file" id="fl" data-c="file" accept=".json,application/json" class="hide"></div>
+ <div><h2>Always kept</h2><ul class="how"><li>One post a day for each doctor, and every asked off day is given.</li><li>A free day after each night run. It is not C-Off.</li>${ny.map(([y,a])=>`<li>${YR[y]}s never in ${esc(listAnd(a))}.</li>`).join('')}<li>“No nights” means no nights.</li><li>Mainly OPD doctors do at most ${r.opdNights} nights, only in their main area.</li><li>${op.length?esc(op[0]):'OPD'} morning is closed on Sundays and holidays.</li><li>No area gets more doctors in the evening than its limit.</li></ul>
+ <h2 style="margin-top:24px">Then, in this order</h2><ol class="how"><li>Every post is filled. When doctors are few, C-Off is cut for this. Only OPD may have 1 doctor, on up to 3 days a month.</li><li>C-Off is equal, with a full day off for everybody if possible. A spare day goes to 3rd years first.</li><li>Nights are equal, in full runs.</li><li>Everyone stays in their own building.</li><li>Everyone stays in their main area, first choice first.</li><li>Years go where you prefer them.</li><li>Extra doctors go to OPD${few?'':', then as a second doctor by day'}.</li></ol></div></div>`}
+
+/* ---------- 4 roster ---------- */
+const areaS=(r,id)=>shortA(areaName(r,id));
+function nmBtn(r,an,nm,d,k,i,o={}){const id=(r.asg[d][k]||[])[i],b=an.bad[d+'|'+k+'|'+i],pin=id&&r.locks&&r.locks[d+'|'+id]===k;
+ return`<button class="nm ${id?'':'gap'} ${b?'bad':''} ${pin?'pin':''} ${o.hi&&id===o.hi?'me':''}" data-a="cell" data-d="${d}" data-k="${esc(k)}" data-i="${i}" ${b?`title="${esc(b)}"`:''}>${id?esc(nm[id]):'Empty'}${o.x||''}</button>`}
+function vRoster(){const md=cur(),r=md.res,M=MON[ym(st.month)[1]-1];
+ if(!r)return`<div class="empty"><h2>${M} is not filled yet</h2><p class="mut">Check the staff, then tap Generate roster. It takes a few seconds.</p>${st.months[addMonth(st.month,-1)]&&st.months[addMonth(st.month,-1)].res?`<p class="mut">Night runs from the end of ${MON[ym(addMonth(st.month,-1))[1]-1]} will carry on.</p>`:''}</div>`;
+ const an=analyze(r),nm=nameMap(r),au=audit(r,an),bad=au.filter(x=>x.s==='bad'),am=au.filter(x=>x.s==='warn'),co=au.find(x=>x.id==='coff'),ni=au.find(x=>x.id==='nights');
+ const v={day:vDay,month:vMonth,doctor:vDoctor,totals:vTotals,print:vPrint}[app.sub](r,an,nm,au);
+ return`${isStale(st.month)?`<div class="stl"><span>${r.old?'This roster is from the older version.':'Settings changed after this roster was made.'}</span><button class="btn s" data-a="gen">Update</button></div>`:''}
+ <button class="stt ${bad.length?'bad':am.length?'amb':''}" data-a="sub" data-v="totals">${ic(bad.length?'bad':am.length?'warn':'ok')}<span><b>${esc(bad.length?bad.map(x=>x.t).slice(0,2).join(' · '):(am.find(x=>x.id==='gaps')||{t:'All posts filled'}).t)}</b><small>${esc([co&&co.t.replace(' each',''),ni&&ni.t.replace(' each',''),!bad.length&&am.length?am.length+' to check':''].filter(Boolean).join(' · '))}</small></span>${ic('right')}</button>
+ <div class="sub" role="tablist">${[['day','Day'],['month','Month'],['doctor','Doctor'],['totals','Totals'],['print','Print']].map(([k,l])=>`<button role="tab" data-a="sub" data-v="${k}" aria-selected="${app.sub===k}">${l}</button>`).join('')}</div>${v}`}
+function theDay(r){if(!app.day||app.day>r.D){const t=today();app.day=monthOf(t)===r.month?t.getDate():1}return app.day}
+function vDay(r,an,nm){const d=theDay(r),t=today(),isT=x=>monthOf(t)===r.month&&t.getDate()===x,A=r.asg[d];
+ const er={};Object.keys(an.bad).forEach(k=>er[k.split('|')[0]]=1);an.gapL.forEach(g=>er[g.d]=1);
+ const cl=clusters(r),tm1=[...new Set(cl.flatMap(g=>g.night.flatMap(u=>r.cols.filter(c=>c.unit===u.key).map(c=>c.time))))];
+ const tm2=[...new Set(cl.flatMap(g=>g.day.filter(u=>!u.half).map(u=>{const c=r.cols.filter(c=>c.unit===u.key&&c.aid===u.areas[0]).map(c=>c.time.split('–'));return c.length?c[0][0]+'–'+c[c.length-1][1]:''})))];
+ let side=null;const rows=cl.filter(g=>g.day.length||g.night.length||g.covers.length&&!g.opd.length).map(g=>{const sd=g.side!==side&&g.side?`<div class="br sd"><div>${esc(g.side)}</div></div>`:'';side=g.side;
+  const day=g.day.map(u=>{const L=A[u.key]||[],l=dayLabel(r,u,g,d),closed=u.skipHol&&holR(r,d)&&!L.length;const ex=g.areas.flatMap(a=>u.eveAreas.includes(a)?extras(r,d,a,nm):[]);
+    if(!L.length)return`<div class="cv">${closed?'Closed today':esc((r.cols.find(c=>c.unit===u.key)||{}).cover||'')}</div>`;
+    return L.map((_,i)=>nmBtn(r,an,nm,d,u.key,i,{x:l?` <small>${esc(l.toLowerCase())}</small>`:''})).join('')+ex.map(x=>x.rel?`<div class="nm" style="min-height:0">${esc(x.name)} <small>evening, from OPD</small></div>`:`<div class="ex">+ ${esc(x.name)} <span style="font-weight:400">${g.areas.length>1?esc(areaS(r,x.aid))+' ':''}evening</span></div>`).join('')}).join('');
+  const cv=g.covers.map(c=>{const hu=c.hu&&an.um[c.hu],lg=hu&&longDay(r,hu,d);if(lg&&!withHS(c))return'';const l=c.label.replace(/\s*\(.*\)/,'');return`<div class="cv">${esc(g.areas.length>1?areaS(r,c.aid)+' '+l.toLowerCase():l)}: ${esc(lg?'with '+withHS(c):c.cover)}</div>`}).join('');
+  return sd+`<div class="br"><div><span class="a">${esc(g.name)}</span></div><div>${day}${cv}</div><div class="nt">${g.night.map(u=>(A[u.key]||[]).map((_,i)=>nmBtn(r,an,nm,d,u.key,i)).join('')).join('')||'<span class="cv">–</span>'}</div></div>`}).join('');
+ const op=cl.filter(g=>g.opd.length).map(g=>g.opd.map(u=>{const L=A[u.key]||[];return`<div class="br w opd"><div><span class="a">${esc(g.name)}</span><span class="xs mut">${esc((r.cols.find(c=>c.unit===u.key)||{}).time||'')}</span></div><div>${L.length?`<div class="pp">${L.map((id,i)=>nmBtn(r,an,nm,d,u.key,i)).join('')}</div>`:`<span class="cv">${holR(r,d)?'Closed today':'–'}</span>`}</div></div>`}).join('')).join('');
+ const c=coff(r,an,d);
+ return`<div class="strip" id="strip">${Array.from({length:r.D},(_,i)=>i+1).map(x=>`<button class="dc ${holR(r,x)?'su':''} ${isT(x)?'td':''} ${er[x]?'er':''}" data-a="day" data-d="${x}" aria-pressed="${x===d}" aria-label="${x} ${M3(r)}">${WD[wd(r.month,x)]}<b>${x}</b></button>`).join('')}</div>
+ <div class="dh"><h2 class="nw">${WD[wd(r.month,d)]}, ${d} ${MON[ym(r.month)[1]-1]} <small>${isT(d)?'today':(r.hol||[]).includes(d)?'holiday':''}</small></h2><span class="nw"><button class="ib" style="display:inline-grid" data-a="dayk" data-k="-1" aria-label="Previous day" ${d<=1?'disabled':''}>${ic('left')}</button><button class="ib" style="display:inline-grid" data-a="dayk" data-k="1" aria-label="Next day" ${d>=r.D?'disabled':''}>${ic('right')}</button></span></div>
+ <div class="bd"><div class="br h"><div></div><div><b>Day</b>${esc(tm2.length===1?tm2[0]:'')}</div><div class="nt"><b>Night</b>${esc(tm1.length===1?tm1[0]:'')}</div></div>${rows}${op}<div class="br w off"><div><span class="a">C-Off</span></div><div>${esc(c.join(', '))||'<span style="font-weight:400">nobody</span>'}</div></div></div>`}
+const M3=r=>mShort(r.month);
+function vMonth(r,an,nm){const cl=clusters(r),sides=[...new Set(cl.map(g=>g.side).filter(Boolean))];if(app.side&&!sides.includes(app.side))app.side='';
+ const G=cl.filter(g=>g.units.length&&(!app.side||g.side===app.side||!g.side)),U=G.flatMap(g=>[...g.day.map(u=>({u,g,t:dayLabel(r,u,g)||'Day'})),...g.night.map(u=>({u,g,t:'Night'})),...g.opd.map(u=>({u,g,t:'Morning'}))]);
+ return`<div class="flt"><select id="fs" data-c="side" aria-label="Building"><option value="">All areas</option>${sides.map(s=>`<option ${app.side===s?'selected':''}>${esc(s)}</option>`).join('')}</select><select id="fh" data-c="hi" aria-label="Highlight a doctor"><option value="">Highlight…</option>${r.people.map(p=>`<option value="${p.id}" ${app.hi===p.id?'selected':''}>${esc(p.name)}</option>`).join('')}</select></div>
+ <div class="tw" id="tw"><table class="mt ${app.hi?'hl':''}"><thead><tr><th class="d">Date</th>${U.map(x=>`<th class="${x.u.night?'n':''}">${esc(x.g.name)}<small>${esc(x.t)}</small></th>`).join('')}<th>C-Off</th></tr></thead><tbody>${Array.from({length:r.D},(_,i)=>i+1).map(d=>`<tr class="${holR(r,d)?'su':''}"><th class="d">${d} ${WD[wd(r.month,d)]}</th>${U.map(x=>{const L=r.asg[d][x.u.key]||[],ex=x.g.areas.flatMap(a=>x.u.eveAreas.includes(a)?extras(r,d,a,nm):[]);return`<td class="${x.u.night?'n':''}">${L.map((_,i)=>nmBtn(r,an,nm,d,x.u.key,i,{hi:app.hi})).join('')||`<span class="cv">${x.u.skipHol&&holR(r,d)?'closed':''}</span>`}${ex.map(e=>`<div class="ex nm ${e.id===app.hi?'me':''}" style="min-height:0">${e.rel?'':'+ '}${esc(e.name)}${e.rel?' <small>evening</small>':x.g.areas.length>1?` <small>${esc(areaS(r,e.aid))}</small>`:''}</div>`).join('')}</td>`}).join('')}<td class="c">${esc(coff(r,an,d).join(', '))}</td></tr>`).join('')}</tbody></table></div>`}
+const cut=(t,n)=>t.length>n?t.slice(0,6)+'.':t;
+function dayTag(r,an,d,id){const x=an.status[d][id];if(!x.k)return x.t==='N'||x.t==='X'?['','']:['F','C-Off'];const u=an.um[x.k],s=esc(cut(areaS(r,u.areas[0]),8));return u.night?['N',s+'<br>night']:u.opdLike?['O',s+(x.ev?'<br>+'+esc(cut(areaS(r,x.ev),7)):'')]:['D',s+(x.rl?'<br>morning':u.half&&!longDay(r,u,d)?'<br>evening':'<br>day')]}
+function vDoctor(r,an,nm){if(!r.people.some(p=>p.id===app.doc))app.doc=r.people[0]?r.people[0].id:'';const id=app.doc,p=r.people.find(x=>x.id===id);if(!p)return'';const s=an.S[id],t=personText(r,an,id);
+ const bad={};Object.keys(an.bad).forEach(k=>{const[d,u,i]=k.split('|');if(r.asg[d][u][i]===id)bad[d]=an.bad[k]});
+ return`<div class="strip" id="docs">${r.people.map(q=>`<button class="ch" style="flex:none" data-a="doc" data-id="${q.id}" aria-pressed="${q.id===id}">${esc(q.name)}</button>`).join('')}</div>
+ <div class="dh"><h2>${esc(p.name)}</h2><span class="sm mut">${esc([p.year?YR[p.year]:'',sName(p.side)].filter(Boolean).join(', '))}</span></div>
+ <div class="nums"><div><b>${s.duty}</b>duties</div><div><b>${s.night}</b>nights</div><div><b>${hv(s.coff)}</b>C-Off</div><div><b>${s.six}</b>6-hour</div></div>
+ <div class="dcal">${WD.map(w=>`<u>${w}</u>`).join('')}${'<span></span>'.repeat(wd(r.month,1))}${Array.from({length:r.D},(_,i)=>i+1).map(d=>{const[c,l]=dayTag(r,an,d,id);return`<button class="dy ${c} ${bad[d]?'bad':''}" data-a="gotoDay" data-d="${d}" ${bad[d]?`title="${esc(bad[d])}"`:''}><b>${d}${an.status[d][id].hc?'<i>½</i>':''}</b>${l}</button>`}).join('')}</div>
+ <p class="sm mut">${[s.hd.length?`C-Off: ${plural(s.full,'full day')} and ${plural(s.hd.length,'half day')}, marked ½.`:'',!(p.main||[]).length?'':p.side==='opd'?s.night?`Nights in ${p.main.map(a=>areaS(r,a)).join(' or ')}.`:'':`In ${p.main.map(a=>areaS(r,a)).join(' or ')} on ${s.mainD} of ${s.duty} duties.`,s.cross?p.side==='opd'?`${plural(s.cross,'day duty','day duties')} outside OPD.`:`${plural(s.cross,'duty','duties')} outside own building.`:'',`Longest stretch ${plural(s.streak,'day')}.`,`${s.hours} hours.`].filter(Boolean).join(' ')}</p>
+ <div style="display:flex;gap:9px;margin-top:14px"><a class="btn" style="flex:1" href="https://wa.me/?text=${encodeURIComponent(t)}" target="_blank" rel="noopener">${ic('chat')}WhatsApp</a><button class="btn" style="flex:1" data-a="copyDoc">${ic('copy')}Copy</button></div>`}
+function vTotals(r,an,nm,au){const S=an.S,row=a=>{const i=ic(a.s==='ok'?'ok':a.s==='warn'?'warn':'bad',a.s==='ok'?'okT':a.s==='warn'?'ambT':'warnT'),t=`<span><b>${esc(a.t)}</b>${a.sub?`<small>${esc(a.sub)}</small>`:''}</span>`;
+  return a.items.length?`<details class="ck" ${a.s==='bad'?'open':''}><summary>${i}${t}${ic('right','mut')}</summary><ul>${a.items.slice(0,40).map(x=>`<li><button data-a="${x.p?'doc':'gotoDay'}" ${x.p?`data-id="${x.p}"`:`data-d="${x.d}"`}>${esc(x.t)}</button></li>`).join('')}</ul></details>`:`<div class="ck"><div class="r">${i}${t}</div></div>`};
+ const adv=advice(r,an);
+ return`${adv.length?`<div class="fc" style="margin-bottom:14px"><h3>How to fill the empty posts</h3>${adv.map(t=>`<div class="note">${ic('right')}<span>${esc(t)}</span></div>`).join('')}</div>`:''}<div class="two"><div><h2>Everyone’s share</h2><table class="tt"><thead><tr><th>Name</th><th>Duties</th><th>Nights</th><th>C-Off</th><th>Main<br>area</th><th>Other<br>side</th><th class="wd">OPD</th><th class="wd">6-hour</th><th class="wd">Hours</th><th class="wd">Longest<br>stretch</th></tr></thead><tbody>${r.people.map(p=>{const s=S[p.id];return`<tr><td><button data-a="doc" data-id="${p.id}">${esc(p.name)}</button></td><td>${s.duty}</td><td>${s.night}</td><td><b>${hv(s.coff)}</b>${s.hd.length?`<small class="hf">${s.full} + ${s.hd.length}×½</small>`:''}</td><td>${(p.main||[]).length&&p.side!=='opd'?Math.round(100*s.mainD/Math.max(1,s.duty))+'%':'–'}</td><td>${s.cross||'–'}</td><td class="wd">${s.opd}</td><td class="wd">${s.half}</td><td class="wd">${s.hours}</td><td class="wd">${s.streak}</td></tr>`}).join('')}</tbody></table></div><div><h2>Rule check</h2>${au.map(row).join('')}</div></div>`}
+function vPrint(r){return`${dl?`<div class="files"><button class="btn" data-a="pdf">${ic('file')}PDF</button><button class="btn" data-a="docx">${ic('file')}Word</button><button class="btn" data-a="xlsx">${ic('grid')}Excel</button></div>`:''}<p class="mut sm" style="margin:2px 0 10px">One page for each building. Tap a page to see it larger.</p><div class="${app.zoom?'zoom':''}" data-a="zoom">${drawPages(r).map(pageSVG).join('')}</div>`}
+/* what would fill the empty posts */
+function advice(r,an){if(!an.gaps)return[];const o=r.adj?['Tap Generate again and choose “Make a new roster”. A full shuffle can often fill it.']:[],f=forecast(st,r.month),by={};an.gapL.forEach(g=>by[g.k]=(by[g.k]||0)+1);
+ if(f.share<.5)o.push(`${plural(f.n,'doctor')} cannot cover every post and still get a C-Off. ${MON[ym(r.month)[1]-1]} needs about ${Math.ceil(f.work/(f.D-1))}.`);
+ if(st.rules.outside!=null&&st.areas.some(a=>a.side))o.push('Set “Help in the other building” to Auto in Rules, so the building with spare doctors can help.');
+ if(+st.rules.maxRuns>0&&an.gapL.some(g=>an.um[g.k].night))o.push('Set “Night runs in a month” to Auto in Rules.');
+ Object.entries(by).sort((a,b)=>b[1]-a[1]).slice(0,2).forEach(([k])=>{const u=an.um[k],ok=r.people.filter(p=>!mayNot(p,u,{...r.rules,outside:null}));if(ok.length<4)o.push(`${u.short}: only ${plural(ok.length,'doctor')} may do it (${ok.map(p=>p.name).join(', ')||'nobody'}). Allow one more by year, main area or “No nights”.`)});
+ if(!o.length)o.push(an.gapL.some(g=>r.people.some(p=>(p.offs||[]).some(d=>Math.abs(d-g.d)<2)))?'Many doctors asked off around the same days. Move one of those days, or tap the empty post and choose someone.':'Tap Generate again for another try, or tap the empty post and choose someone.');return o}
+
+/* ---------- sheets ---------- */
+const SH={
+ person({id}){const p=person(id),md=cur(),o=md.offs[id]||[],L=st.people,i=L.indexOf(p),us=buildUnits(st),lead=new Set(us.filter(u=>!isCommon(u)).map(u=>u.areas[0])),ch=st.areas.filter(a=>lead.has(a.id));
+  const no=(p.main||[]).filter(a=>(areaOf(a).noYear||[]).includes(+p.year)).map(a=>shortA(areaOf(a).name)),far=p.side&&p.side!=='opd'?(p.main||[]).filter(a=>areaOf(a).side&&areaOf(a).side!==p.side).map(a=>shortA(areaOf(a).name)):[];
+  return{t:p.name||'New doctor',nav:L.length>1?`<button class="ib" data-a="pgo" data-k="-1" aria-label="Previous doctor" ${i<1?'disabled':''}>${ic('left')}</button><button class="ib" data-a="pgo" data-k="1" aria-label="Next doctor" ${i>=L.length-1?'disabled':''}>${ic('right')}</button>`:'',h:`
+  <label class="f"><span class="l">Name</span><input id="pn" data-c="pname" value="${esc(p.name)}" autocomplete="off"></label>
+  <div class="f"><span class="l">Year</span>${seg('pyear',[[1,'1st'],[2,'2nd'],[3,'3rd'],[0,'Not set']],p.year)}</div>
+  <div class="f"><span class="l">Works in</span>${seg('pside',[...st.sides.map(s=>[s.id,s.name]),['opd','Mainly OPD'],['','Any building']],p.side)}</div>
+  <div class="f"><span class="l">Main area <small>Tap in order: first choice, then the back-ups.${p.side==='opd'?' For Mainly OPD this is where the nights go.':''}</small></span><div class="seg">${ch.map(a=>{const k=(p.main||[]).indexOf(a.id);return`<button class="ch" data-a="pmain" data-id="${a.id}" aria-pressed="${k>=0}">${k>=0?`<b>${k+1}</b>`:''}${esc(shortA(a.name))}</button>`}).join('')}</div>${no.length?`<div class="note warnT">${ic('warn')}<span>${YR[p.year]}s are never posted in ${esc(listAnd(no))}.</span></div>`:''}${far.length?`<div class="note ambT">${ic('warn')}<span>${esc(listAnd(far))} is in the other building, so it is used only when that side is short.</span></div>`:''}</div>
+  <div class="f"><span class="l">Off days asked in ${MON[ym(st.month)[1]-1]}${o.length?` <span class="mut" style="font-weight:400">${o.length}</span>`:''}</span>${calen(st.month,'poff',d=>o.includes(d))}</div>
+  <div class="sx" style="margin-top:8px"><span>Does nights<small>${p.noNight?'Will get no night duty.':p.side==='opd'?`At most ${st.rules.opdNights} a month.`:'In full runs, shared equally.'}</small></span>${sw('pnn',!p.noNight,'Does nights')}</div>
+  <div class="sx"><span>6-hour duties<small>Days with only one shift, apart from ½ C-Off days. The page gives an evening on OPD days where the rules allow it.</small></span>${step('ph6',p.h6||0,{min:0,max:26})}</div>
+  <p style="padding-top:14px"><button class="btn q d s" data-a="pdel">Remove from staff</button></p>`}},
+ addP(){return{t:'Add doctors',h:`<label class="f"><span class="l">Names <small>One on each line, or with commas between.${st.sample?' They replace the sample names.':''}</small></span><textarea id="bulk" rows="7" autocomplete="off"></textarea></label><p style="padding-top:14px"><button class="btn p w" data-a="addNames">Add</button></p>`}},
+ hols(){const h=cur().hol;return{t:'Holidays in '+mName(st.month),h:`<p class="mut" style="padding:12px 0 10px">OPD morning is closed on Sundays and on the days you tap.</p>${calen(st.month,'hol',d=>wd(st.month,d)===0||h.includes(d),{dis:d=>wd(st.month,d)===0})}`}},
+ offs(){const md=cur(),by={};named().forEach(p=>(md.offs[p.id]||[]).forEach(d=>(by[d]=by[d]||[]).push(p.name)));const D=Object.keys(by).map(Number).sort((a,b)=>a-b);
+  return{t:'Off days asked, '+mName(st.month),h:`${D.length?D.map(d=>`<div class="line"><span class="nw" style="width:5.4em;font-weight:600">${d} ${WD[wd(st.month,d)]}</span><span style="flex:1">${esc(by[d].join(', '))}</span></div>`).join(''):'<p class="mut" style="padding:14px 0 0">Nobody has asked yet.</p>'}<div class="f"><span class="l">Add for a doctor</span><div class="seg">${named().map(p=>`<button data-a="person" data-id="${p.id}">${esc(p.name)}</button>`).join('')}</div></div>`}},
+ months({y}){const Y=y||ym(st.month)[0];return{t:String(Y),nav:`<button class="ib" data-a="my" data-y="${Y-1}" aria-label="Previous year">${ic('left')}</button><button class="ib" data-a="my" data-y="${Y+1}" aria-label="Next year">${ic('right')}</button>`,h:`<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;padding-top:12px">${MON.map((n,i)=>{const m=Y+'-'+String(i+1).padStart(2,'0'),f=st.months[m]&&st.months[m].res;return`<button class="ch" style="min-height:58px;padding:0" data-a="goMonth" data-m="${m}" aria-pressed="${m===st.month}">${n.slice(0,3)}<span class="xs" style="display:block;font-weight:400;opacity:.8">${f?'filled':''}</span></button>`}).join('')}</div>`}},
+ area({id}){const a=areaOf(id),S=a.slots,day=S.filter(s=>!isNight(s)&&s.mode!=='no');
+  return{t:a.name,h:`<label class="f"><span class="l">Name</span><input id="an" data-c="aname" value="${esc(a.name)}"></label>
+  <div class="f"><span class="l">Building</span>${seg('aside',[...st.sides.map(s=>[s.id,s.name]),['','Open to all']],a.side)}</div>
+  ${day.length>1?`<div class="sx"><span>Same doctor morning and evening</span>${sw('alink',a.linkME,'Same doctor morning and evening')}</div>`:''}
+  <div class="f"><span class="l">Shifts</span>${S.map(s=>{const x=`data-s="${s.id}"`;return`<div class="slot ${isNight(s)?'n':''}"><div style="display:flex;gap:8px"><input id="sl-${s.id}" data-c="slabel" ${x} value="${esc(s.label)}" aria-label="Shift name"><button class="ib" data-a="sdel" ${x} aria-label="Delete shift">${ic('x')}</button></div>
+   <div class="tm"><input type="time" id="ss-${s.id}" data-c="sstart" ${x} value="${esc(s.start)}" aria-label="Start"><span class="mut">to</span><input type="time" id="se-${s.id}" data-c="send" ${x} value="${esc(s.end)}" aria-label="End"></div>
+   <select id="sm-${s.id}" data-c="smode" ${x} aria-label="Posting"><option value="req" ${s.mode==='req'?'selected':''}>Always post a resident</option><option value="spare" ${s.mode==='spare'?'selected':''}>Only if someone is free</option><option value="hol" ${s.mode==='hol'?'selected':''}>Sundays and holidays only</option><option value="no" ${s.mode==='no'?'selected':''}>Not posted, covered by others</option></select>
+   ${s.mode!=='req'?`<input id="sc-${s.id}" data-c="scover" ${x} value="${esc(s.cover||'')}" placeholder="Covered by, for example HS" aria-label="Covered by">`:''}
+   ${s.mode!=='no'&&s.mode!=='hol'?`<div class="sx" style="border:0;padding:0"><span class="sm">Doctors needed</span>${step('sneed',+s.need||1,{min:1,max:9,x})}</div>${isNight(s)?'':`<div class="sx" style="border:0;padding:0"><span class="sm">Up to, when doctors are free</span>${step('smax',Math.max(+s.max||0,+s.need||1),{min:+s.need||1,max:20,x})}</div>`}<div class="sx" style="border:0;padding:0"><span class="sm">Closed on Sundays and holidays</span>${sw('sskip',s.skipHol,'Closed on Sundays and holidays',x)}</div>`:''}
+   <input id="sn-${s.id}" data-c="snote" ${x} value="${esc(s.note||'')}" placeholder="Note on the printed sheet (optional)" aria-label="Note"></div>`}).join('')}<p style="padding-top:10px"><button class="btn s" data-a="sadd">${ic('plus')}Add shift</button></p></div>
+  <div class="f"><span class="l">Years preferred here</span><div class="seg">${[1,2,3].map(y=>`<button data-a="apref" data-y="${y}" aria-pressed="${(a.pref||[]).includes(y)}">${YS[y]}</button>`).join('')}</div></div>
+  <div class="f"><span class="l">Years never posted here</span><div class="seg">${[1,2,3].map(y=>`<button data-a="ano" data-y="${y}" aria-pressed="${(a.noYear||[]).includes(y)}">${YS[y]}</button>`).join('')}</div></div>
+  ${buildUnits(st).some(u=>u.areas.includes(a.id)&&!u.night&&u.hours<=6)?`<div class="sx" style="margin-top:8px"><span>One shift alone counts as ½ C-Off<small>${st.rules.half==='off'?'Switched off in Rules.':st.rules.half==='on'?'':'Only in a month with too few doctors.'}</small></span>${sw('ahalf',a.half!==false,'One shift alone counts as half a C-Off')}</div>`:''}
+  ${S.some(isEve)?`<div class="sx" style="margin-top:8px"><span>Most doctors in the evening<small>${st.rules.half==='off'?'':st.rules.half==='on'?'':''}</small></span>${step('aemax',+a.eveMax||1,{min:1,max:9})}</div>`:''}
+  ${S.some(isNight)||S.some(isEve)?'':`<div class="f"><span class="l">In the evening the same doctor helps in <small>One of these areas, by turns${st.rules.half==='auto'?'':''}.</small></span><div class="seg">${st.areas.filter(x=>x.id!==id).map(x=>`<button data-a="aeve" data-id="${x.id}" aria-pressed="${(a.eveningTo||[]).includes(x.id)}">${esc(shortA(x.name))}</button>`).join('')}</div></div>`}
+  <p style="padding-top:16px"><button class="btn q d s" data-a="adel">Delete this area</button></p>`}},
+ lnew(){const o=st.areas.flatMap(a=>a.slots.map(s=>`<option value="${a.id}:${s.id}">${esc(shortA(a.name))} ${esc(s.label)}</option>`)).join('');return{t:'Join two shifts',h:`<label class="f"><span class="l">The doctor on</span><select id="la">${o}</select></label><label class="f"><span class="l">also covers</span><select id="lb">${o}</select></label><p style="padding-top:16px"><button class="btn p w" data-a="ladd">Join</button></p>`}},
+ gen(){const r=cur().res,n=Object.keys(r.locks||{}).length,t=today(),now=monthOf(t)===st.month&&t.getDate()>1,stale=isStale(st.month)&&!r.old;
+  const A=`<button class="op ${stale?'p':''}" data-a="genGo" data-v="adjust">${ic('swap')}<span><b>Update this roster</b><span>Keeps almost every duty and changes only what is needed.</span></span></button>`,B=`<button class="op ${stale?'':'p'}" data-a="genGo" data-v="new">${ic('redo')}<span><b>Make a new roster</b><span>Shuffles the ${now&&app.past?'rest of the month':'whole month'} again. You can undo it.</span></span></button>`;
+  return{t:mName(st.month),h:(stale?A+B:B+A)+(n?`<div class="sx" style="margin-top:6px"><span>Keep my own changes<small>${plural(n,'duty','duties')} fixed by hand</small></span>${sw('keepT',app.keep,'Keep my own changes')}</div>`:'')+(now?`<div class="sx"><span>Leave past days as they are<small>1–${t.getDate()-1} ${mShort(st.month)} will not change</small></span>${sw('pastT',app.past,'Leave past days as they are')}</div>`:'')}},
+ share(){const r=cur().res,an=analyze(r),d=theDay(r),f=(a,i,t,s)=>`<button class="op" data-a="${a}">${ic(i)}<span><b>${t}</b><span>${s}</span></span></button>`;
+  return{t:'Share '+mName(r.month),h:(dl?f('pdf','file','PDF','The official sheet, one page for each building. Best for WhatsApp and printing.')+f('docx','file','Word','The same sheet, to edit.')+f('xlsx','grid','Excel','Roster and totals.'):`<p class="note mut">${ic('warn')}<span>Files can be saved when this page is open in Claude.</span></p>`)
+   +`<a class="op" href="https://wa.me/?text=${encodeURIComponent(r.title+'\n'+dayText(r,an,d,1))}" target="_blank" rel="noopener">${ic('chat')}<span><b>WhatsApp: ${d} ${mShort(r.month)} only</b><span>Opens WhatsApp with that day’s duties.</span></span></a>`+f('copyMonth','copy','Copy the whole month as text','To paste in a WhatsApp group.')}},
+ cell(a){const r=cur().res,an=analyze(r),nm=nameMap(r),{d,k,i}=a,u=an.um[k],now=(r.asg[d][k]||[])[i]||null,p=now&&r.people.find(x=>x.id===now),E=((r.asgE[d]||{})[k]||[])[i]||null;
+  let run=null;if(now&&u.night){let s=d,e=d;while(s>1&&an.status[s-1][now].k===k)s--;while(e<r.D&&an.status[e+1][now].k===k)e++;if(e>s)run=[s,e]}
+  const days=a.span&&run?run:[d,d],C=options(r,an,d,k,i,days,now),good=C.filter(c=>!c.bad.length),br=C.filter(c=>c.bad.length),pin=now&&r.locks&&r.locks[d+'|'+now]===k,cnt=eveningCount(r,d);
+  const line=c=>`<button class="pk" data-a="pick" data-id="${c.id}"><span style="color:inherit"><b>${esc(nm[c.id])}</b><span>${esc(c.note)}</span></span><em class="${c.bad.length?'warnT':c.soft?'ambT':'mut'}">${esc(c.bad[0]||c.soft||c.fx)}</em></button>`;
+  return{t:`${d} ${WD[wd(r.month,d)]}, ${shortD(r,u,d)}`,h:`<p style="padding:12px 0 2px">${p?`Now: <b>${esc(p.name)}</b>${pin?` <span class="mut">· fixed by you</span> <button class="btn q s" data-a="unpin">Release</button>`:''}`:'<b class="warnT">Nobody is posted here.</b>'}${an.bad[d+'|'+k+'|'+i]?`<span class="note warnT">${ic('warn')}<span>${esc(an.bad[d+'|'+k+'|'+i])}</span></span>`:''}</p>
+  ${run?`<div class="f">${seg('span',[[0,'Only this night'],[1,`All ${run[1]-run[0]+1} nights, ${run[0]}–${run[1]} ${mShort(r.month)}`]],a.span?1:0)}</div>`:''}
+  ${p&&u.opdLike&&!u.eve.length?`<p class="mut">Free in the evening${an.status[d][now].hc?'. This day counts as ½ C-Off':''}.</p>`:p&&u.opdLike?`<div class="f"><span class="l">Evening on this day</span><div class="seg"><button data-a="eve" data-v="" aria-pressed="${!E}">None (6 hours)</button>${evePick(p,u).filter(t=>!((an.area[t.id]||{}).noYear||[]).includes(+p.year)).map(t=>{const ho=r.units.some(x=>handOver(r,d,x,t.id)),full=E!==t.id&&(ho?r.units.some(x=>handOver(r,d,x,t.id)&&relief(r,d,x)):r.short&&d>=(r.rs||99)?1:(cnt[t.id]||0)>=((an.area[t.id]||{}).eveMax??2));return full?'':`<button data-a="eve" data-v="${t.id}" aria-pressed="${E===t.id}">${esc(shortA(t.name))}</button>`}).join('')}</div></div>`:''}
+  <div class="f"><span class="l">${p?'Give it to':'Choose a doctor'}</span></div>${good.map(line).join('')||'<p class="mut">Nobody can take this without breaking a rule.</p>'}
+  ${br.length?`<details class="ck" style="border:0;margin-top:10px"><summary class="nk"><span class="mut"><b>Would break a rule</b> · ${br.length}</span>${ic('right','mut')}</summary>${br.map(line).join('')}</details>`:''}
+  ${p?`<p style="padding-top:12px"><button class="btn q d s" data-a="pick" data-id="">Leave it empty</button></p>`:''}`}}
+};
+
+/* ---------- changing a duty by hand ---------- */
+function moveTo(r,days,k,i,now,id){ // the two doctors exchange what they do on these days
+ for(let d=days[0];d<=days[1];d++){const A=r.asg[d];let ix=now?A[k].indexOf(now):i;if(ix<0)continue;
+  let k2=null,j=-1;if(id)for(const z in A){const q=A[z].indexOf(id);if(q>=0){k2=z;j=q}}
+  if(k2===k)continue;A[k][ix]=id||null;if(k2)A[k2][j]=now||null}
+ fillGaps(r);return r}
+const spanDays=(r,an,k,days,now,id)=>{ // after a whole night run the free day moves too
+ const e=days[1];return days[1]>days[0]&&e<r.D&&now&&!an.status[e+1][now].k&&an.status[e+1][id]&&an.status[e+1][id].k?e+1:0};
+function applyMove(r,an,days,k,i,now,id){const q=JSON.parse(JSON.stringify({asg:r.asg})),x={...r,asg:q.asg};moveTo(x,days,k,i,now,id);
+ const f=id&&spanDays(r,an,k,days,now,id);if(f){const A=x.asg[f],k2=Object.keys(A).find(z=>A[z].includes(id));if(k2){A[k2][A[k2].indexOf(id)]=now;fillGaps(x)}}
+ return x}
+/* how well a month suits a doctor: lower is better; it puts the best choice first */
+function feel(r,A,id,avC,avN){const s=A.S[id],p=r.people.find(x=>x.id===id),MC=+r.rules.maxConsec||6,has=(p.main||[]).length&&p.side!=='opd',c=s.coff-avC;let t=(c<0?9:5)*c*c+(s.full<1?150:0)+(r.short?4*Math.max(0,offGoal(r.rules)-s.full)**2:0)+s.cross*5+Math.max(0,s.streak-MC)*7+Math.max(0,s.runs.length-2)*8;
+ if(p.side==='opd')t+=s.day*7;else if(!p.noNight)t+=.8*(s.night-avN)**2;
+ s.list.forEach(([,k])=>{const u=A.um[k];if(has&&inMain(p,u)<0)t+=2.2;if(p.year&&u.pref.length&&!u.pref.includes(+p.year)&&inMain(p,u)<0)t+=3});return t}
+function options(r,an,d,k,i,days,now){
+ const key=(R,A)=>{const o={};Object.entries(A.bad).forEach(([z,t])=>{const[dd,uu,ii]=z.split('|');o[dd+'|'+R.asg[dd][uu][ii]+'|'+t]=[+dd,R.asg[dd][uu][ii],t]});return o},b0=key(r,an),NB=+r.rules.nightBlock||6,MC=+r.rules.maxConsec||6,nm=nameMap(r);
+ const sh=A=>Object.values(A.S).reduce((t,s)=>t+s.runs.filter(x=>x.n<Math.min(NB-1,4)&&x.s>1&&x.s+x.n-1<r.D).length,0),s0=sh(an),av=f=>r.people.reduce((t,p)=>t+f(an.S[p.id]),0)/Math.max(1,r.people.length),avC=av(s=>s.coff),avN=av(s=>s.night);
+ return r.people.filter(p=>p.id!==now&&an.status[d][p.id].t!=='X').map(p=>{const x=applyMove(r,an,days,k,i,now,p.id),A=analyze(x),b1=key(x,A),two=[p.id,now].filter(Boolean),bad=Object.keys(b1).filter(z=>!b0[z]).map(z=>{const[dd,who,t]=b1[z];return(who===p.id?'':nm[who]+': ')+t+(dd===d?'':` (${dd} ${mShort(r.month)})`)});
+  const c=an.status[d][p.id],a0=an.S[p.id].coff,a1=A.S[p.id].coff,f0=an.S[p.id].full,f1=A.S[p.id].full;let note;
+  if(days[1]>days[0]){const o={};for(let q=days[0];q<=days[1];q++){const z=an.status[q][p.id],l=z.k?an.um[z.k].short:z.t==='N'?'rest':'C-Off';o[l]=(o[l]||0)+1}note='On these days: '+Object.entries(o).map(([l,n])=>l+(n>1?' ×'+n:'')).join(', ')}
+  else note=c.k?`On ${an.um[c.k].short}${now?`. ${nm[now]} would take that.`:''}`:c.t==='N'?'Free after night duty':c.t==='R'?'Asked for this day off':'On C-Off this day';
+  const worse=two.map(z=>[z,A.S[z].streak]).find(([z,n])=>n>Math.max(MC+1,an.S[z].streak)),soft=A.gaps>an.gaps-(now?0:1)?'leaves a post empty':sh(A)>s0?'breaks a night run':f1<f0&&f1<1?'no full day off left':worse?`${worse[0]===p.id?'':nm[worse[0]]+': '}${worse[1]} days in a row`:'';
+  return{id:p.id,bad,soft,note,fx:a1!==a0?`C-Off ${hv(a0)} → ${hv(a1)}`:f1!==f0?`full days off ${f0} → ${f1}`:A.S[p.id].cross>an.S[p.id].cross?'other building':'',w:bad.length*1000+(A.gaps-an.gaps)*300+(soft?25:0)+two.reduce((t,z)=>t+feel(r,A,z,avC,avN)-feel(r,an,z,avC,avN),0)}}).sort((a,b)=>a.w-b.w)}
+const keepEve=(r,skip)=>{const o={};for(let d=1;d<=r.D;d++){o[d]={};const E=(r.asgE&&r.asgE[d])||{};for(const k in E)E[k].forEach((t,i)=>{const id=(r.asg[d][k]||[])[i];if(id&&!(skip&&skip(d,id)))o[d][id]=t||null})}return o};
+function pick(id){const{d,k,i,span}=sheet.arg,r=cur().res,an=analyze(r),nm=nameMap(r),now=r.asg[d][k][i]||null;let days=[d,d];
+ if(span&&now){let s=d,e=d;while(s>1&&an.status[s-1][now].k===k)s--;while(e<r.D&&an.status[e+1][now].k===k)e++;days=[s,e]}
+ snap('Change');const keep=keepEve(r),x=applyMove(r,an,days,k,i,now,id||null),f=id&&spanDays(r,an,k,days,now,id),to=f||days[1];r.asg=x.asg;r.locks={...(r.locks||{})};
+ for(let q=days[0];q<=to;q++)[now,id].filter(Boolean).forEach(z=>{const kk=Object.keys(r.asg[q]).find(u=>r.asg[q][u].includes(z));if(id)r.locks[q+'|'+z]=kk||'';else delete r.locks[q+'|'+z];if(keep[q])delete keep[q][z]});
+ r.asgE=evenings(r,r.seed||1,keep,true);save();closeSheet();toast(id?(now?`${nm[id]} in place of ${nm[now]}`:`${nm[id]} is posted`):`${nm[now]} taken off`,'Undo',undoLast)}
+
+/* ---------- filling the month ---------- */
+let work=null,dl=null;
+function solve(prob,prog){return new Promise((ok,no)=>{let w=null,done=false;const main=()=>{setTimeout(()=>{if(done)return;try{ok(solveRoster({...prob,goal:0,ms:2200},null))}catch(e){no(e)}},60)};
+  try{const url=URL.createObjectURL(new Blob([solveRoster.toString()+';onmessage=e=>{const r=solveRoster(e.data,p=>postMessage({p}));postMessage({r})}'],{type:'text/javascript'}));w=new Worker(url);
+   w.onmessage=e=>{if(done)return;if(e.data.r){done=true;w.terminate();URL.revokeObjectURL(url);ok(e.data.r)}else prog(e.data.p)};
+   w.onerror=()=>{if(done)return;w.terminate();main()};w.postMessage(prob)}catch(e){main()}
+  work={stop(){done=true;if(w)w.terminate();no('stop')}}})}
+async function generate(mode){const m=st.month,md=cur(),old=md.res;
+ if(!named().length){go('staff');toast('Add your doctors first');return}
+ if(!buildUnits(st).length){go('areas');toast('Switch on at least one area');return}
+ const adj=mode==='adjust'&&old,locks=[],t=today(),dd=monthOf(t)===m&&app.past&&old?t.getDate()-1:0;
+ if(old){const map=unitMap(old.units,buildUnits(st)),an=analyze(old);
+  if(app.keep)for(const z in old.locks||{}){const[d,p]=z.split('|'),u=old.locks[z];if(u===''||map[u])locks.push({d:+d,p,u:u===''?'':map[u]})}
+  for(let d=1;d<=dd;d++)old.people.forEach(p=>{const x=an.status[d][p.id];if(!x.k||map[x.k])locks.push({d,p:p.id,u:x.k?map[x.k]:''})})}
+ const span={},gone=[];if(dd){const was=new Set(old.people.map(p=>p.id)),D=old.D;named().forEach(p=>{const q=old.people.find(x=>x.id===p.id);if(!was.has(p.id))span[p.id]=[dd+1,D];else if(q.from>1)span[p.id]=[q.from,D]});
+  old.people.forEach(p=>{if(person(p.id))return;let l=0;for(let d=1;d<=dd;d++)if(Object.values(old.asg[d]).some(L=>L.includes(p.id)))l=d;if(l){gone.push({...p,h6:null});span[p.id]=[p.from||1,Math.min(dd,p.to||dd)]}})}
+ const K=old?keepEve(old):{},full={};for(let d=1;d<=dd;d++)for(const id in K[d])if(K[d][id])(full[id]=full[id]||[]).push(d); // those doctors also worked in the evening
+ const seed=st.seed=(st.seed||1)+1,rs=dd?old.rs||dd+1:1,hs=dd?old.units.some(u=>u.hh)?old.hs||1:dd+1:1,bp=buildProblem(st,m,{seed,span,gone,full,hs,rs,ms:adj?2500:4000,goal:adj?2.5e6:4.5e6,max:adj?5000:9000,locks,base:adj?old:null});
+ $('#ov').classList.remove('on');sheet=null;document.body.style.overflow='';
+ $('#busy').innerHTML=`<div class="sheet" style="padding:22px 20px calc(22px + env(safe-area-inset-bottom));gap:14px;display:grid" role="dialog" aria-label="Working"><h2>${adj?'Updating':'Filling'} ${mName(m)}</h2><p class="mut" id="bt">Placing the night runs…</p><div class="pbar"><i id="bi"></i></div><button class="btn" data-a="stop">Cancel</button></div>`;$('#busy').classList.add('on');
+ let sol;const show=t=>p=>{const i=$('#bi');if(!i)return;i.style.width=Math.max(3,p*100)+'%';$('#bt').textContent=t||(p<.3?'Placing the night runs…':p<.7?'Sharing out C-Off and nights…':'Checking every exchange…')};
+ try{sol=await solve(bp.prob,show());
+  const gw=x=>x.gaps.reduce((t,[,u])=>t+(bp.units[u-1].opdLike?1:20),0); // an empty patient area counts far more than a short OPD
+  for(let z=1;z<=5&&gw(sol)>(z>3?3:0)&&forecast(st,m).share>-1;z++){const two=await solve({...bp.prob,seed:seed+977*z},show('Some posts are still empty. Trying another way…'));if(gw(two)<gw(sol)&&(gw(sol)>3||two.cost<sol.cost+6000)||gw(two)===gw(sol)&&two.cost<sol.cost)sol=two}}
+ catch(e){work=null;$('#busy').classList.remove('on');render();if(e!=='stop')toast('Something went wrong. Nothing was changed.');return}
+ work=null;$('#busy').classList.remove('on');
+ if(old)snap(adj?'Update':'New roster');
+ const keepL={};if(old&&app.keep)Object.assign(keepL,...locks.filter(l=>old.locks&&(old.locks[l.d+'|'+l.p]!==undefined)).map(l=>({[l.d+'|'+l.p]:l.u})));
+ let keepE=null;if(old&&(adj||dd)){keepE={};const same=!old.old&&!!old.short===bp.short;
+  for(const d in K){if(+d<=dd){keepE[d]=K[d];continue}if(!adj)continue;const o=keepE[d]={};
+   for(const id in K[d]){const p=person(id),q=old.people.find(x=>x.id===id),v=K[d][id];if(v||same&&p&&q&&(p.h6||0)===(q.h6||0))o[id]=v}}} // free evenings are planned again when the rule or the number asked for has changed
+ const r=makeRoster(st,m,bp,sol,{seed,locks:keepL,keepE,done:dd,hs,rs,both:old&&old.both?JSON.parse(JSON.stringify(old.both)):{}});r.seed=seed;r.sig=sigOf(m);if(adj)r.adj=1;
+ const n=old&&adj?changes(old,r):0;cur().res=r;app.tab='roster';if(app.sub==='print')app.sub='day';save();render();scrollTo(0,0);
+ const an=analyze(r);toast(adj?(n?`${plural(n,'duty','duties')} changed.`:'Nothing had to change.')+(an.gaps?` ${plural(an.gaps,'post')} empty.`:''):opdLow(r,an)?`${mName(m)} is filled. OPD has 1 doctor on ${plural(opdLow(r,an),'day')}.`:an.gaps?`${plural(an.gaps,'post')} could not be filled`:`${mName(m)} is filled`,old?'Undo':'',old?undoLast:null)}
+function changes(a,b){const f=r=>{const o={};for(let d=1;d<=r.D;d++)for(const k in r.asg[d])r.asg[d][k].forEach(id=>{if(id)o[d+'|'+id]=k});return o},x=f(a),y=f(b);return Object.keys({...x,...y}).filter(k=>x[k]!==y[k]).length}
+
+/* ---------- files and copying ---------- */
+async function saveFile(name,blob){if(!dl)return;try{await dl.save({filename:name,data:blob});toast('Saved to Downloads')}catch(e){const c=e&&e.code;if(c==='declined')return;toast(c==='rate_limited'?'Wait a moment, then try again.':c==='host_unavailable'||c==='unavailable'?'This app cannot save files here. Open the page in Chrome.':'The file was not saved. Try again.')}}
+const fname=e=>`Duty Roster ${mName(cur().res.month)}.${e}`;
+function copy(t){const ok=()=>toast('Copied. Paste it where you need it.');(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(ok,()=>{const a=document.createElement('textarea');a.value=t;a.style.cssText='position:fixed;opacity:0';document.body.append(a);a.select();let y=false;try{y=document.execCommand('copy')}catch(e){}a.remove();y?ok():toast('Copying is blocked here.')})}
+
+/* ---------- drawing ---------- */
+const V={staff:vStaff,areas:vAreas,rules:vRules,roster:vRoster};
+function render(){const f=sel(document.activeElement),sc={};['strip','docs','tw'].forEach(i=>{const e=$('#'+i);if(e)sc[i]=[e.scrollLeft,e.scrollTop]});
+ $('#mn').textContent=mShort(st.month)+' '+ym(st.month)[0];$$('.tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.v===app.tab));
+ $('#view').innerHTML=nb(V[app.tab]());act();
+ for(const i in sc){const e=$('#'+i);if(e){e.scrollLeft=sc[i][0];e.scrollTop=sc[i][1]}}
+ ['strip','docs'].forEach(i=>{const e=$('#'+i),b=e&&e.querySelector('[aria-pressed=true]');if(b&&(b.offsetLeft<e.scrollLeft+20||b.offsetLeft+b.offsetWidth>e.scrollLeft+e.clientWidth-20))e.scrollLeft=b.offsetLeft-e.clientWidth/2+b.offsetWidth/2});
+ if(f&&!sheet){const e=$(f);if(e&&e!==document.activeElement)e.focus({preventScroll:true})}}
+let bar='';
+function act(){const r=cur().res,s=isStale(st.month),ro=app.tab==='roster',h=(ro&&undoS.length?`<button class="btn" data-a="undo" aria-label="Undo">${ic('undo')}</button>`:'')+`<button class="btn p" data-a="gen">${r?s?'Update roster':'Generate again':'Generate roster'}</button>`+(r?ro?`<button class="btn" data-a="share">${ic('share')}Share</button>`:`<button class="btn" data-a="tab" data-v="roster">See roster</button>`:'');if(h!==bar)$('#act').innerHTML=bar=h}
+function go(t){app.tab=t;if(location.hash!=='#'+t)try{history.replaceState(null,'','#'+t)}catch(e){location.hash=t}render();scrollTo(0,0)}
+const tog=(a,v)=>{const i=a.indexOf(v);i<0?a.push(v):a.splice(i,1)};
+const P=()=>person(sheet.arg.id),AR=()=>areaOf(sheet.arg.id),SL=ds=>AR().slots.find(s=>s.id===ds.s);
+const ch=()=>{save();upd()};
+const setMonth=m=>{st.month=m;app.day=0;save();sheet?closeSheet():render()};
+
+/* ---------- what each button does ---------- */
+const ACT={
+ tab:d=>go(d.v),month:d=>setMonth(addMonth(st.month,+d.k)),pickMonth:()=>openSheet('months'),my:d=>openSheet('months',{y:+d.y}),goMonth:d=>setMonth(d.m),
+ close:closeSheet,toastBtn(){$('#toast').classList.remove('on');if(toast.act)toast.act()},undo:undoLast,stop(){if(work)work.stop()},
+ person:d=>openSheet('person',{id:d.id}),pgo(d){const i=st.people.indexOf(P())+ +d.k;if(st.people[i])openSheet('person',{id:st.people[i].id})},
+ pyear(d){P().year=+d.v;ch()},pside(d){P().side=d.v;ch()},pmain(d){tog(P().main,d.id);ch()},pnn(){P().noNight=!P().noNight;ch()},
+ ph6(d){const p=P();p.h6=Math.max(0,(p.h6||0)+ +d.k);ch()},
+ poff(d){const o=cur().offs,L=o[sheet.arg.id]=o[sheet.arg.id]||[];tog(L,+d.d);L.sort((a,b)=>a-b);ch()},
+ pdel(){const p=P();snap('Removal of '+(p.name||'doctor'));st.people=st.people.filter(x=>x!==p);save();closeSheet();toast(`${p.name||'Doctor'} removed`,'Undo',undoLast)},
+ addP:()=>{openSheet('addP');$('#bulk').focus()},
+ addNames(){const n=$('#bulk').value.split(/[\n,;]+/).map(s=>s.trim().slice(0,60)).filter(Boolean);if(!n.length)return;snap('Adding names');if(st.sample){st.people=[];st.sample=false}const a=n.map(x=>({id:uid(),name:x,year:0,side:'',main:[],noNight:false,h6:0}));st.people.push(...a);save();if(a.length===1)openSheet('person',{id:a[0].id});else{closeSheet();toast(`${plural(n.length,'doctor')} added. Tap each to set year and area.`)}},
+ delAll(){snap('Removal of all names');st.people=[];st.sample=false;save();render();toast('All names removed','Undo',undoLast)},
+ hols:()=>openSheet('hols'),hol(d){tog(cur().hol,+d.d);cur().hol.sort((a,b)=>a-b);ch()},offs:()=>openSheet('offs'),
+ aon(d){const a=areaOf(d.id);a.on=!a.on;ch()},area:d=>openSheet('area',{id:d.id}),aside(d){AR().side=d.v;ch()},alink(){AR().linkME=!AR().linkME;ch()},
+ apref(d){tog(AR().pref,+d.y);AR().pref.sort();ch()},ano(d){tog(AR().noYear,+d.y);AR().noYear.sort();ch()},aeve(d){tog(AR().eveningTo,d.id);AR().opd=/opd/i.test(AR().name)||AR().eveningTo.length>0;ch()},ahalf(){AR().half=AR().half===false;ch()},half(d){st.rules.half=d.v;ch()},aemax(d){AR().eveMax=Math.max(1,(+AR().eveMax||1)+ +d.k);ch()},
+ sneed(d){const s=SL(d);s.need=Math.max(1,(+s.need||1)+ +d.k);if(s.max&&s.max<s.need)s.max=s.need;ch()},smax(d){const s=SL(d);s.max=Math.max(+s.need||1,Math.max(+s.max||0,+s.need||1)+ +d.k);ch()},sskip(d){const s=SL(d);s.skipHol=!s.skipHol;ch()},
+ sdel(d){snap('Deleting a shift');const a=AR();a.slots=a.slots.filter(s=>s.id!==d.s);ch();toast('Shift deleted','Undo',()=>{undoLast();if(sheet)drawSheet()})},sadd(){AR().slots.push({id:uid(),label:'New shift',start:'08:00',end:'14:00',need:1,note:'',mode:'req'});ch()},
+ adel(){const a=AR();snap('Deleting '+a.name);st.areas=st.areas.filter(x=>x!==a);st.people.forEach(p=>p.main=p.main.filter(i=>i!==a.id));st.areas.forEach(x=>x.eveningTo=(x.eveningTo||[]).filter(i=>i!==a.id));save();closeSheet();toast(`${a.name} deleted`,'Undo',undoLast)},
+ aadd(){const a={id:uid(),on:true,linkME:true,name:'New area',side:'',eveningTo:[],opd:false,half:true,pref:[],noYear:[],eveMax:2,slots:[['Morning','08:00','14:00'],['Evening','14:00','20:00'],['Night','20:00','08:00']].map(([l,s,e])=>({id:uid(),label:l,start:s,end:e,need:1,note:'',mode:'req'}))};st.areas.push(a);ch();openSheet('area',{id:a.id})},
+ lnew:()=>openSheet('lnew'),ladd(){const a=$('#la').value,b=$('#lb').value;if(a===b){toast('Choose two different shifts');return}st.links.push({a,b});save();closeSheet()},ldel(d){snap('Separating shifts');st.links.splice(+d.i,1);ch()},
+ rule(d){const k=d.v,o=RL.find(x=>x[0]===k)[3],r=st.rules;let v=k==='maxRuns'&&!r[k]?null:r[k];const K=+d.k;
+  if(v==null)v=K>0?(k==='maxRuns'?1:0):null;else{v+=K;const lo=o.min==null?(k==='maxRuns'?1:0):o.min;if(v<lo)v=o.min==null?null:lo;if(v>o.max)v=o.max}
+  r[k]=k==='maxRuns'?v||0:v;ch()},
+ backup(){const b=new Blob([JSON.stringify(st)],{type:'application/json'});dl?saveFile(`Duty Roster copy ${mName(st.month)}.json`,b):toast('Files can be saved when this page is open in Claude.')},restore:()=>$('#fl').click(),
+ sub(d){app.sub=d.v;render()},day(d){app.day=+d.d;render()},dayk(d){app.day+=+d.k;render()},gotoDay(d){app.day=+d.d;app.sub='day';render();scrollTo(0,0)},doc(d){app.doc=d.id;app.sub='doctor';render();scrollTo(0,0)},zoom(){app.zoom=!app.zoom;render()},
+ cell:d=>openSheet('cell',{d:+d.d,k:d.k,i:+d.i,span:false}),span(d){sheet.arg.span=d.v==='1';drawSheet()},pick:d=>pick(d.id),
+ eve(d){const{d:x,k,i}=sheet.arg,r=cur().res;snap('Evening change');r.asgE[x][k]=r.asgE[x][k]||[];r.asgE[x][k][i]=d.v||null;save();drawSheet()},
+ unpin(){const{d,k,i}=sheet.arg,r=cur().res;delete r.locks[d+'|'+r.asg[d][k][i]];save();drawSheet()},
+ gen(){cur().res?openSheet('gen'):generate('new')},genGo:d=>generate(d.v),keepT(){app.keep=!app.keep;drawSheet()},pastT(){app.past=!app.past;drawSheet()},
+ share:()=>openSheet('share'),pdf(){const p=toPDF(cur().res);saveFile(fname('pdf'),p.blob).then(()=>{if(p.odd)toast('Some letters cannot be shown in the PDF. Use Word for those names.')})},docx:()=>saveFile(fname('docx'),toDocx(cur().res)),xlsx:()=>saveFile(fname('xlsx'),toXlsx(cur().res)),
+ copyMonth(){const r=cur().res;copy(monthText(r,analyze(r)))},copyDoc(){const r=cur().res;copy(personText(r,analyze(r),app.doc))}
+};
+const CH={
+ pname(d,e){st.sample=false;P().name=e.value.trim().slice(0,60);rename();typed()},aname(d,e){AR().name=e.value.trim()||AR().name;if(/opd/i.test(AR().name))AR().opd=true;rename();typed()},sname(d,e){const s=st.sides.find(x=>x.id===d.id);s.name=e.value.trim()||s.name;rename();typed()},title(d,e){st.title=e.value.trim();rename();typed()},
+ slabel(d,e){SL(d).label=e.value.trim()||SL(d).label;rename();typed()},sstart(d,e){if(e.value)SL(d).start=e.value;rename();typed()},send(d,e){if(e.value)SL(d).end=e.value;rename();typed()},smode(d,e){SL(d).mode=e.value;ch()},scover(d,e){SL(d).cover=e.value.trim();rename();typed()},snote(d,e){SL(d).note=e.value.trim();rename();typed()},
+ side(d,e){app.side=e.value;render()},hi(d,e){app.hi=e.value;render()},
+ file(d,e){const f=e.files[0];e.value='';if(!f)return;f.text().then(t=>{let s=JSON.parse(t);s=s&&s.v===3?s:migrate2(s);if(!s||!Array.isArray(s.people)||!Array.isArray(s.areas))throw 0;snap('Opening a copy');st=tidy(s);save();render();toast('Copy opened','Undo',undoLast)}).catch(()=>toast('That file is not a roster copy.'))}
+};
+document.addEventListener('click',e=>{if(e.target.id==='ov')return closeSheet();const b=e.target.closest('[data-a]');if(!b||b.disabled)return;const f=ACT[b.dataset.a];if(b.dataset.a!=='toastBtn')$('#toast').classList.remove('on');if(f)f(b.dataset,b)});
+document.addEventListener('change',e=>{const b=e.target.closest('[data-c]');if(b&&CH[b.dataset.c])CH[b.dataset.c](b.dataset,b)});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeSheet();if(e.key==='Tab'&&sheet){const f=$$('button:not(:disabled),input,select,textarea,a[href],summary',$('#ov .sheet')).filter(x=>x.offsetParent);if(!f.length)return;const a=f[0],z=f[f.length-1];if(e.shiftKey&&document.activeElement===a){e.preventDefault();z.focus()}else if(!e.shiftKey&&document.activeElement===z){e.preventDefault();a.focus()}}});
+addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(V[h]&&h!==app.tab){app.tab=h;render()}});
+{const h=location.hash.slice(1);app.tab=V[h]?h:cur().res?'roster':'staff'}
+render();
+try{if(window.claude&&window.claude.use)window.claude.use('downloads').then(d=>{dl=d||null;if(sheet&&sheet.kind==='share')drawSheet()}).catch(()=>{})}catch(e){}
+cloud.start();
+
+}
+</script>
+</body></html>
