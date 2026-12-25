@@ -390,11 +390,13 @@ function spread(r){if(r.short)return;const P={},area={},used={};r.people.forEach
   if(eve){if(!r.asg[d][from.key].some(Boolean))(r.cov[d]=r.cov[d]||{})[from.key]=1}};
  let d;
  for(d=(r.done||0)+1;d<=r.D;d++){
-  if(opd&&!holR(r,d)){r.units.forEach(u=>{if(u.night||u.opdLike||u.hours>6||u.eveAreas.length!==1)return;const a=u.eveAreas[0];
-    if(count(u)!==1||!opd.eve.some(t=>t.id===a))return;const i=r.asg[d][u.key].findIndex(Boolean),p=P[r.asg[d][u.key][i]];if(!p||+p.h6>0)return;
-    const toOpd=!mayNot(p,opd,r.rules||{})&&count(opd)<(opd.max||5),toWard=ward&&!count(ward)&&!mayNot(p,ward,r.rules||{});
-    if(toOpd&&count(opd)<4)move(u,i,opd,a);else if(toWard)move(u,i,ward,a);else if(toOpd)move(u,i,opd,a)});
-   if(ward&&!count(ward)&&count(opd)>4){const L=r.asg[d][opd.key],i=L.findIndex((id,k)=>{const p=id&&P[id];return p&&p.side!=='opd'&&!((r.asgE[d][opd.key]||[])[k])&&!mayNot(p,ward,r.rules||{})});
+  if(opd){r.units.forEach(u=>{if(u.night||u.opdLike||u.hours>6||u.eveAreas.length!==1||longDay(r,u,d))return;const a=u.eveAreas[0];
+    if(!opd.eve.some(t=>t.id===a))return;const open=!holR(r,d);
+    // every doctor posted only in this evening, not just a single one
+    for(let i=r.asg[d][u.key].length-1;i>=0;i--){const p=P[r.asg[d][u.key][i]];if(!p||+p.h6>0)continue;
+     const toOpd=open&&!mayNot(p,opd,r.rules||{})&&count(opd)<(opd.max||5),fits=ward&&!mayNot(p,ward,r.rules||{});
+     if(toOpd&&count(opd)<4)move(u,i,opd,a);else if(fits&&!count(ward))move(u,i,ward,a);else if(toOpd)move(u,i,opd,a);else if(fits&&count(ward)<2)move(u,i,ward,a)}});
+   if(ward&&!holR(r,d)&&!count(ward)&&count(opd)>4){const L=r.asg[d][opd.key],i=L.findIndex((id,k)=>{const p=id&&P[id];return p&&p.side!=='opd'&&!((r.asgE[d][opd.key]||[])[k])&&!mayNot(p,ward,r.rules||{})});
     if(i>=0){const id=L[i],W=r.asg[d][ward.key];L.splice(i,1);(r.asgE[d][opd.key]||[]).splice(i,1);W[W.indexOf(null)<0?W.length:W.indexOf(null)]=id}}}
   // doctors with the fewest places to go choose first
   const lone=[];r.units.forEach(u=>{if(u.night||u.eveAreas.length||u.hours>6)return;(r.asg[d][u.key]||[]).forEach((id,i)=>{if(id&&P[id])lone.push({u,i,id})})});
@@ -403,9 +405,10 @@ function spread(r){if(r.short)return;const P={},area={},used={};r.people.forEach
    const E=r.asgE[d][u.key]=r.asg[d][u.key].map((x,j)=>((r.asgE[d][u.key]||[])[j])||null);if(E[i])return;
    if((used[id]||0)<(+p.h6||0)){used[id]=(used[id]||0)+1;return}
    const main=p.main||[],n=eveningCount(r,d),own=u.areas.some(isWard),opdDoc=p.side==='opd';
-   const ok=all.filter(a=>{const A=area[a]||{};if((A.noYear||[]).includes(+p.year))return false;if(opdDoc&&main.length&&!main.includes(a))return false;
+   let ok=all.filter(a=>{const A=area[a]||{};if((A.noYear||[]).includes(+p.year))return false;if(opdDoc&&main.length&&!main.includes(a))return false;
      if(r.rules.outside===0&&!opdDoc&&p.side&&A.side&&A.side!==p.side)return false;return(n[a]||0)<(main.includes(a)?2:most(a))});
    const score=a=>(own&&isWard(a)?0:main.includes(a)?10+main.indexOf(a):20+rank(a))*10+(n[a]||0)*3+(p.side&&!opdDoc&&(area[a]||{}).side&&area[a].side!==p.side?15:0);
+   if(!ok.length)ok=all.filter(a=>{const A=area[a]||{};return!(A.noYear||[]).includes(+p.year)&&(n[a]||0)<2&&!(opdDoc&&main.length&&!main.includes(a))&&!(r.rules.outside===0&&!opdDoc&&p.side&&A.side&&A.side!==p.side)});
    const a=ok.sort((x,y)=>score(x)-score(y))[0];if(!a)return;E[i]=a;
    dayU.forEach(v=>{if(v.eveAreas.includes(a))(r.both[d]=r.both[d]||{})[v.key]=1})});
   // the ward morning doctor stays on in the Ward when someone else has its second evening place
@@ -1241,7 +1244,7 @@ function vMonth(r,an,nm){const cl=clusters(r),sides=[...new Set(cl.map(g=>g.side
  return`<div class="flt"><select id="fs" data-c="side" aria-label="Building"><option value="">All areas</option>${sides.map(s=>`<option ${app.side===s?'selected':''}>${esc(s)}</option>`).join('')}</select><select id="fh" data-c="hi" aria-label="Highlight a doctor"><option value="">Highlight…</option>${r.people.map(p=>`<option value="${p.id}" ${app.hi===p.id?'selected':''}>${esc(p.name)}</option>`).join('')}</select></div>
  <div class="tw" id="tw"><table class="mt ${app.hi?'hl':''}"><thead><tr><th class="d">Date</th>${U.map(x=>`<th class="${x.u.night?'n':''}">${esc(x.g.name)}<small>${esc(x.t)}</small></th>`).join('')}<th>C-Off</th></tr></thead><tbody>${Array.from({length:r.D},(_,i)=>i+1).map(d=>`<tr class="${holR(r,d)?'su':''}"><th class="d">${d} ${WD[wd(r.month,d)]}</th>${U.map(x=>{const L=r.asg[d][x.u.key]||[],ex=x.g.areas.flatMap(a=>x.u.eveAreas.includes(a)?extras(r,d,a,nm):[]);return`<td class="${x.u.night?'n':''}">${L.map((_,i)=>nmBtn(r,an,nm,d,x.u.key,i,{hi:app.hi})).join('')||`<span class="cv">${x.u.skipHol&&holR(r,d)?'closed':''}</span>`}${ex.map(e=>`<div class="ex nm ${e.id===app.hi?'me':''}" style="min-height:0">${e.rel?'':'+ '}${esc(e.name)}${e.rel?' <small>evening</small>':x.g.areas.length>1?` <small>${esc(areaS(r,e.aid))}</small>`:''}</div>`).join('')}</td>`}).join('')}<td class="c">${esc(coff(r,an,d).join(', '))}</td></tr>`).join('')}</tbody></table></div>`}
 const cut=(t,n)=>t.length>n?t.slice(0,6)+'.':t;
-function dayTag(r,an,d,id){const x=an.status[d][id];if(!x.k)return x.t==='N'||x.t==='X'?['','']:['F','C-Off'];const u=an.um[x.k],s=esc(cut(areaS(r,u.areas[0]),8));return u.night?['N',s+'<br>night']:u.opdLike?['O',s+(x.ev?'<br>+'+esc(cut(areaS(r,x.ev),7)):'')]:['D',s+(x.rl?'<br>morning':u.half&&!longDay(r,u,d)?'<br>evening':'<br>day')]}
+function dayTag(r,an,d,id){const x=an.status[d][id];if(!x.k)return x.t==='N'||x.t==='X'?['','']:['F','C-Off'];const u=an.um[x.k],s=esc(cut(areaS(r,u.areas[0]),8));return u.night?['N',s+'<br>night']:u.opdLike?['O',s+(x.ev?'<br>+'+esc(cut(areaS(r,x.ev),7)):'')]:['D',s+(!u.eveAreas.length?(!x.ev?'<br>morning':u.areas.includes(x.ev)?'<br>day':'<br>+'+esc(cut(areaS(r,x.ev),7))):x.rl?'<br>morning':u.half&&!longDay(r,u,d)?'<br>evening':'<br>day')]}
 function vDoctor(r,an,nm){if(!r.people.some(p=>p.id===app.doc))app.doc=r.people[0]?r.people[0].id:'';const id=app.doc,p=r.people.find(x=>x.id===id);if(!p)return'';const s=an.S[id],t=personText(r,an,id);
  const bad={};Object.keys(an.bad).forEach(k=>{const[d,u,i]=k.split('|');if(r.asg[d][u][i]===id)bad[d]=an.bad[k]});
  return`<div class="strip" id="docs">${r.people.map(q=>`<button class="ch" style="flex:none" data-a="doc" data-id="${q.id}" aria-pressed="${q.id===id}">${esc(q.name)}</button>`).join('')}</div>
