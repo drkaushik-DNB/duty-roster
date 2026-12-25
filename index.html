@@ -202,7 +202,7 @@ function defaults(now){
   {name:'HDU + Observation Ward',side:'apc',slots:MEN()},
   {name:'PICU',side:'apc',slots:MEN()},
   {name:'Triage & Obs Room',side:'apc',slots:MEN().map((x,i)=>i?x:{...x,mode:'hol',cover:'HDU morning / HS'})},
-  {name:'OPD',side:'',slots:[{...S('Morning','08:00','14:00'),need:2,max:4,skipHol:true}],opd:true}
+  {name:'OPD',side:'',slots:[{...S('Morning','08:00','14:00'),need:2,max:5,skipHol:true}],opd:true}
  ].map(a=>({id:uid(),on:true,linkME:true,eveningTo:[],pref:prefFor(a.name),noYear:/nursery|picu/i.test(a.name)?[1]:[],eveMax:/nursery|picu|^ward/i.test(a.name)?1:2,opd:false,half:true,...a}));
  areas[6].eveningTo=areas.slice(0,6).map(a=>a.id);
  const k=(a,s)=>areas[a].id+':'+areas[a].slots[s].id;
@@ -233,6 +233,7 @@ function migrate2(s){
  if(!s.v6)s.areas.forEach(a=>{if(a.eveMax==null)a.eveMax=/nursery|picu/i.test(a.name)?1:2;if(/opd/i.test(a.name))a.slots.forEach(x=>{if(!isNight(x)&&tm(x.start)<720)x.skipHol=true})});
  if(!s.opd25){if(s.rules.coff==null)s.rules.coff=4;const o=s.areas.find(a=>/opd/i.test(a.name)),m=o&&o.slots.find(x=>!isNight(x)&&tm(x.start)<720);if(m){m.need=Math.max(2,+m.need||1);m.max=Math.max(5,+m.max||0)}}
  if(!s.nb5&&(+s.rules.nightBlock||0)<5)s.rules.nightBlock=6;
+ if(!s.opd5){const o=s.areas.find(a=>/opd/i.test(a.name)),m=o&&o.slots.find(x=>!isNight(x)&&tm(x.start)<720);if(m)m.max=Math.max(5,+m.max||0);s.opd5=true}
  s.links=s.links||[];
  if(!s.wardEve){const pe=s.areas.find(a=>/periphery/i.test(a.name)),wa=s.areas.find(a=>/^ward/i.test(a.name)),ev=a=>a&&a.slots.find(isEve);
   if(ev(pe)&&ev(wa)){const k1=pe.id+':'+ev(pe).id,k2=wa.id+':'+ev(wa).id;if(!s.links.some(l=>(l.a===k1&&l.b===k2)||(l.a===k2&&l.b===k1)))s.links.unshift({a:k1,b:k2})}}
@@ -322,11 +323,12 @@ const offGoal=ru=>+ru.coff||4;
 /* too few doctors for that many full days off each: one doctor in each area in the evening, and a day with one shift can count as half */
 function isShort(st,month,days){const h=st.rules.half||'auto';return h==='auto'?monthLoad(st,month,days).level<offGoal(st.rules)-.02:h==='on'}
 const shortView=st=>({...st,one:1});
+const surplusView=st=>({...st,areas:st.areas.map(a=>/^ward/i.test(a.name)?{...a,slots:a.slots.map(s=>(s.mode==='no'&&/\bHS\b/.test(s.cover||'')&&!isNight(s)&&!isEve(s))?{...s,mode:'spare',need:1}:s)}:a)});
 
 /* ---------- turn the settings into a problem for the solver ---------- */
 function buildProblem(st0,month,o={}){
  const D0=daysIn(month),all=[...st0.people.filter(p=>p.name.trim()),...(o.gone||[])].reduce((t,p)=>{const s=(o.span||{})[p.id];return t+(s?Math.max(0,s[1]-s[0]+1):D0)},0);
- const short=isShort(st0,month,all),st=short?shortView(st0):st0;
+ const short=isShort(st0,month,all),st=short?shortView(st0):surplusView(st0);
  const units=buildUnits(st),D=D0,md=monthData(st,month),ru=st.rules,span=o.span||{},people=[...st.people.filter(p=>p.name.trim()),...(o.gone||[])];
  const hol=[0];for(let d=1;d<=D;d++)hol[d]=wd(month,d)===0||md.hol.includes(d)?1:0;
  const TC=+ru.coff||0,NB=+ru.nightBlock||6;
@@ -373,8 +375,44 @@ function makeRoster(st,month,bp,sol,o={}){
  const sv=bp.view||st,r={v:3,month,title:st.title,D,units,cols:buildCols(sv,units),areas:snapAreas(sv),hv:st.rules.half!=='off'?1:0,short:bp.short?1:0,done:o.done||0,hs:o.hs||1,rs:o.rs||1,both:o.both||{},cov:o.cov||{},sides:st.sides.map(s=>({...s})),rules:{...st.rules},hol:[...md.hol],
   people:people.map(p=>({id:p.id,name:p.name.trim(),offs:[...(md.offs[p.id]||[])].filter(d=>d<=D),side:p.side||'',year:+p.year||0,h6:p.h6,main:[...(p.main||[])],noNight:!!p.noNight,...(bp.span[p.id]?{from:bp.span[p.id][0],to:bp.span[p.id][1]}:{})})),asg,asgE:[null],locks:{...(o.locks||{})}};
  for(const d in r.cov)for(const k in r.cov[d])if(r.asg[d])r.asg[d][k]=[];
- fillGaps(r);r.asgE=evenings(r,o.seed||1,o.keepE);cover(r);level(r);
+ fillGaps(r);r.asgE=evenings(r,o.seed||1,o.keepE);cover(r);level(r);spread(r);
  return r}
+/* enough doctors: nobody is left with a 6-hour day unless a number was asked for; the extra doctor also takes an evening.
+   Ward first for the ward morning resident, then the chosen areas, then HDU, Triage and Periphery, two together at most */
+function spread(r){if(r.short)return;const P={},area={},used={};r.people.forEach(p=>P[p.id]=p);r.areas.forEach(a=>area[a.id]=a);
+ const dayU=r.units.filter(u=>!u.night&&!u.opdLike&&u.eveAreas.length),all=[...new Set(dayU.flatMap(u=>u.eveAreas))];
+ const nameOf=a=>(area[a]||{}).name||'',isWard=a=>/^ward/i.test(nameOf(a)),rank=a=>/^hdu/i.test(nameOf(a))?1:/^triage/i.test(nameOf(a))?2:/^periphery/i.test(nameOf(a))?3:isWard(a)?4:5,
+  most=a=>isWard(a)||rank(a)<4?2:(area[a]||{}).eveMax??2;
+ const opd=r.units.find(u=>u.opdLike),ward=r.units.find(u=>!u.night&&!u.opdLike&&!u.eveAreas.length&&u.areas.some(isWard)),count=u=>(r.asg[d][u.key]||[]).filter(Boolean).length;
+ // a doctor posted in an evening only (Triage) takes a morning too: OPD up to 4, then the ward morning, then a 5th in OPD
+ const move=(from,i,to,eve)=>{const id=r.asg[d][from.key][i],L=r.asg[d][to.key];let j=L.indexOf(null);if(j<0)j=L.length;
+  const E=r.asgE[d][to.key]=L.map((x,k)=>((r.asgE[d][to.key]||[])[k])||null);L[j]=id;E[j]=eve;r.asg[d][from.key].splice(i,1);
+  if(eve){if(!r.asg[d][from.key].some(Boolean))(r.cov[d]=r.cov[d]||{})[from.key]=1}};
+ let d;
+ for(d=(r.done||0)+1;d<=r.D;d++){
+  if(opd&&!holR(r,d)){r.units.forEach(u=>{if(u.night||u.opdLike||u.hours>6||u.eveAreas.length!==1)return;const a=u.eveAreas[0];
+    if(count(u)!==1||!opd.eve.some(t=>t.id===a))return;const i=r.asg[d][u.key].findIndex(Boolean),p=P[r.asg[d][u.key][i]];if(!p||+p.h6>0)return;
+    const toOpd=!mayNot(p,opd,r.rules||{})&&count(opd)<(opd.max||5),toWard=ward&&!count(ward)&&!mayNot(p,ward,r.rules||{});
+    if(toOpd&&count(opd)<4)move(u,i,opd,a);else if(toWard)move(u,i,ward,a);else if(toOpd)move(u,i,opd,a)});
+   if(ward&&!count(ward)&&count(opd)>4){const L=r.asg[d][opd.key],i=L.findIndex((id,k)=>{const p=id&&P[id];return p&&p.side!=='opd'&&!((r.asgE[d][opd.key]||[])[k])&&!mayNot(p,ward,r.rules||{})});
+    if(i>=0){const id=L[i],W=r.asg[d][ward.key];L.splice(i,1);(r.asgE[d][opd.key]||[]).splice(i,1);W[W.indexOf(null)<0?W.length:W.indexOf(null)]=id}}}
+  // doctors with the fewest places to go choose first
+  const lone=[];r.units.forEach(u=>{if(u.night||u.eveAreas.length||u.hours>6)return;(r.asg[d][u.key]||[]).forEach((id,i)=>{if(id&&P[id])lone.push({u,i,id})})});
+  lone.sort((a,b)=>(P[b.id].side==='opd')-(P[a.id].side==='opd')||(b.u===ward)-(a.u===ward));
+  lone.forEach(({u,i,id})=>{const p=P[id];
+   const E=r.asgE[d][u.key]=r.asg[d][u.key].map((x,j)=>((r.asgE[d][u.key]||[])[j])||null);if(E[i])return;
+   if((used[id]||0)<(+p.h6||0)){used[id]=(used[id]||0)+1;return}
+   const main=p.main||[],n=eveningCount(r,d),own=u.areas.some(isWard),opdDoc=p.side==='opd';
+   const ok=all.filter(a=>{const A=area[a]||{};if((A.noYear||[]).includes(+p.year))return false;if(opdDoc&&main.length&&!main.includes(a))return false;
+     if(r.rules.outside===0&&!opdDoc&&p.side&&A.side&&A.side!==p.side)return false;return(n[a]||0)<(main.includes(a)?2:most(a))});
+   const score=a=>(own&&isWard(a)?0:main.includes(a)?10+main.indexOf(a):20+rank(a))*10+(n[a]||0)*3+(p.side&&!opdDoc&&(area[a]||{}).side&&area[a].side!==p.side?15:0);
+   const a=ok.sort((x,y)=>score(x)-score(y))[0];if(!a)return;E[i]=a;
+   dayU.forEach(v=>{if(v.eveAreas.includes(a))(r.both[d]=r.both[d]||{})[v.key]=1})});
+  // the ward morning doctor stays on in the Ward when someone else has its second evening place
+  if(ward){const E=r.asgE[d][ward.key]||[],wi=all.find(isWard),id=(r.asg[d][ward.key]||[]).find(Boolean),p=id&&P[id];
+   if(p&&wi&&E[0]&&E[0]!==wi&&!((area[wi]||{}).noYear||[]).includes(+p.year)){
+    for(const {u,i,id:o} of lone){const q=P[o],F=r.asgE[d][u.key]||[],A=area[E[0]]||{};
+     if(u!==ward&&F[i]===wi&&!(A.noYear||[]).includes(+q.year)&&(q.side!=='opd'||!(q.main||[]).length||q.main.includes(E[0]))){F[i]=E[0];E[0]=wi;break}}}}}}
 /* half days shared out: a doctor with fewer C-Off works a morning only, and an OPD doctor with more takes that evening */
 function level(r){const opd=r.units.find(u=>u.opdLike);if(!opd||!r.short||!r.hv)return;
  const P={},area={},cap=+((r.rules||{}).swap??6),used={},skip=new Set();r.people.forEach(p=>P[p.id]=p);r.areas.forEach(a=>area[a.id]=a);
@@ -485,7 +523,7 @@ function analyze(r){
    const x=S[p.id],k=on[p.id],rq=(p.offs||[]).includes(d),b=d>1?status[d-1][p.id]:null;
    if(!k&&(p.from>d||p.to<d)){cs[p.id]=0;s[p.id]={t:'X'};continue} // joined later or already left
    if(rq)x.req++;
-   if(k){const u=um[k],ev=evOf(d,k,p.id),rl=relief(r,d,u),h=rl?u.hours-6:u.night?12:u.opdLike?Math.min(24,u.hours||6)+(ev?6:0):Math.min(24,longDay(r,u,d)?u.hh:u.hours),i=A[k].indexOf(p.id);
+   if(k){const u=um[k],ev=evOf(d,k,p.id),rl=relief(r,d,u),h=rl?u.hours-6:u.night?12:u.opdLike||!u.eveAreas.length&&u.hours<=6?Math.min(24,u.hours||6)+(ev?6:0):Math.min(24,longDay(r,u,d)?u.hh:u.hours),i=A[k].indexOf(p.id);
     x.duty++;x.hours+=h;u.night?x.night++:u.opdLike?x.opd++:x.day++;const hf=!u.night&&h<=6;if(hf)x.half++;
     if(inMain(p,u)>=0)x.mainD++;if(crosses(p,u))x.cross++;
     u.areas.forEach(a=>x.area[a]=(x.area[a]||0)+1);
@@ -553,7 +591,7 @@ function audit(r,an){
  const op=r.units.filter(u=>u.opdLike);
  if(op.length){const c=[],h=[];for(let d=1;d<=r.D;d++)op.forEach(u=>{const n=(r.asg[d][u.key]||[]).filter(Boolean).length;if(u.skipHol&&holR(r,d)){if(n)h.push({d,t:day(d)})}else c.push(n)});
   if(c.length)add('opd',h.length?'bad':'ok',h.length?`${shortA(op[0].name)} posted on a closed day`:`${shortA(op[0].name)} morning ${range(c)} doctors`,op[0].skipHol?'closed on Sundays and holidays':'',h)}
- const ev=[];for(let d=(r.done||0)+1;d<=r.D;d++){const n=eveningCount(r,d);for(const a in n)if(an.area[a]&&n[a]>Math.max(an.area[a].eveMax,r.units.some(u=>u.eveAreas&&u.eveAreas.includes(a)&&((r.both||{})[d]||{})[u.key])?2:0))ev.push({d,t:`${day(d)} · ${shortA(an.area[a].name)} has ${n[a]}`})}
+ const ev=[];for(let d=(r.done||0)+1;d<=r.D;d++){const n=eveningCount(r,d);for(const a in n)if(an.area[a]&&n[a]>Math.max(an.area[a].eveMax,r.units.some(u=>u.eveAreas&&u.eveAreas.includes(a)&&((r.both||{})[d]||{})[u.key])||!r.short&&/^(hdu|triage|periphery|ward)/i.test(an.area[a].name)?2:0))ev.push({d,t:`${day(d)} · ${shortA(an.area[a].name)} has ${n[a]}`})}
  const by={};
  if(r.short)for(let d=(r.done||0)+1;d<=r.D;d++){const E=(r.asgE||[])[d]||{};for(const k in E)E[k].forEach((t,i)=>{const id=t&&(r.asg[d][k]||[])[i];if(id)by[id]=(by[id]||0)+1})}
  const hp=r.people.filter(p=>by[p.id]);
@@ -882,6 +920,7 @@ function cellLines(r,an,nm,d,c){const hu=c.hu&&an.um[c.hu];if(hu&&longDay(r,hu,d
  else if(!c.unit||((u.opt||u.onlyHol)&&!L.some(Boolean)&&(u.opt||!holR(r,d))))o.push({t:c.cover,i:1});
  else if(!L.length&&c.eve&&extras(r,d,c.aid,nm).length){extras(r,d,c.aid,nm).forEach(x=>o.push({t:`${x.name} (${x.from})`}));return o}
  else{o.push({t:L.map(id=>id?nm[id]:'—').join(', ')||'—'});L.forEach((id,i)=>{if(id&&E[i]&&!shownEve(r,E[i]))o.push({t:(L.length>1?nm[id]+' eve: ':'Eve: ')+areaName(r,E[i]),i:1})})}
+ if(u&&u.opt&&withHS(c)&&L.some(Boolean))o.push({t:'+ HS',i:1});
  if(c.eve)extras(r,d,c.aid,nm).forEach(x=>o.push({t:`+ ${x.name} (${x.from})`,i:1}));
  return o}
 function sheetPages(r){const an=analyze(r),nm=nameMap(r),groups=[];
@@ -1039,7 +1078,7 @@ const KEY='dutyRosterMaker.v3',OLD='dutyRosterMaker.v2';
 const ls={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v);return true}catch(e){return false}}};
 
 /* ---------- saved data ---------- */
-function tidy(s){s.rules={...{nightBlock:6,maxRuns:0,coff:4,opdNights:5,outside:null,maxConsec:6,half:'auto',swap:6,opdWant:3},...s.rules};s.months=s.months||{};s.links=s.links||[];s.sides=s.sides||SIDES();
+function tidy(s){if(!s.opd5){(s.areas||[]).forEach(a=>{if(a.opd||/opd/i.test(a.name))a.slots.forEach(x=>{if(+x.max===4)x.max=5})});s.opd5=true}s.rules={...{nightBlock:6,maxRuns:0,coff:4,opdNights:5,outside:null,maxConsec:6,half:'auto',swap:6,opdWant:3},...s.rules};s.months=s.months||{};s.links=s.links||[];s.sides=s.sides||SIDES();
  s.people.forEach(p=>{p.main=Array.isArray(p.main)?p.main.filter(id=>s.areas.some(a=>a.id===id)):[];p.year=+p.year||0;p.side=p.side||'';p.h6=Math.max(0,+p.h6||0)});
  Object.values(s.months).forEach(m=>{m.hol=m.hol||[];m.offs=m.offs||{}});return ruleUpdate(s)}
 function load(){const j=ls.get(KEY);if(j)try{const s=JSON.parse(j);if(s&&s.v===3&&Array.isArray(s.areas)&&Array.isArray(s.people))return tidy(s)}catch(e){}
@@ -1183,10 +1222,12 @@ function vDay(r,an,nm){const d=theDay(r),t=today(),isT=x=>monthOf(t)===r.month&&
  const cl=clusters(r),tm1=[...new Set(cl.flatMap(g=>g.night.flatMap(u=>r.cols.filter(c=>c.unit===u.key).map(c=>c.time))))];
  const tm2=[...new Set(cl.flatMap(g=>g.day.filter(u=>!u.half).map(u=>{const c=r.cols.filter(c=>c.unit===u.key&&c.aid===u.areas[0]).map(c=>c.time.split('–'));return c.length?c[0][0]+'–'+c[c.length-1][1]:''})))];
  let side=null;const rows=cl.filter(g=>g.day.length||g.night.length||g.covers.length&&!g.opd.length).map(g=>{const sd=g.side!==side&&g.side?`<div class="br sd"><div>${esc(g.side)}</div></div>`:'';side=g.side;
-  const day=g.day.map(u=>{const L=A[u.key]||[],l=dayLabel(r,u,g,d),closed=u.skipHol&&holR(r,d)&&!L.length;const ex=g.areas.flatMap(a=>u.eveAreas.includes(a)?extras(r,d,a,nm):[]);
-    if(!L.length&&ex.length)return ex.map(x=>`<div class="nm" style="min-height:0">${esc(x.name)} <small>evening, from OPD</small></div>`).join('');
+  const day=g.day.map(u=>{const L=A[u.key]||[],l=dayLabel(r,u,g,d),closed=u.skipHol&&holR(r,d)&&!L.length;const wd2=g.day.filter(v=>!v.eveAreas.length).flatMap(v=>(A[v.key]||[]).filter((id,i)=>id&&v.areas.includes((((r.asgE||[])[d]||{})[v.key]||[])[i])));
+    const ex=g.areas.flatMap(a=>u.eveAreas.includes(a)?extras(r,d,a,nm):[]).filter(x=>!wd2.includes(x.id));
+    if(!L.length&&ex.length)return ex.map(x=>`<div class="nm" style="min-height:0">${esc(x.name)} <small>evening, from ${esc(x.from)}</small></div>`).join('');
     if(!L.length)return`<div class="cv">${closed?'Closed today':esc((r.cols.find(c=>c.unit===u.key)||{}).cover||'')}</div>`;
-    return L.map((_,i)=>nmBtn(r,an,nm,d,u.key,i,{x:l?` <small>${esc(l.toLowerCase())}</small>`:''})).join('')+ex.map(x=>x.rel?`<div class="nm" style="min-height:0">${esc(x.name)} <small>evening, from OPD</small></div>`:`<div class="ex">+ ${esc(x.name)} <span style="font-weight:400">${g.areas.length>1?esc(areaS(r,x.aid))+' ':''}evening</span></div>`).join('')}).join('');
+    const hsToo=!u.eveAreas.length&&!u.night&&r.cols.some(c=>c.unit===u.key&&/\bHS\b/.test(c.cover));
+    return L.map((_,i)=>nmBtn(r,an,nm,d,u.key,i,{x:l?` <small>${esc(l.toLowerCase()+(wd2.includes(L[i])&&!u.eveAreas.length?' + evening':'')+(hsToo?' + HS':''))}</small>`:''})).join('')+ex.map(x=>x.rel?`<div class="nm" style="min-height:0">${esc(x.name)} <small>evening, from OPD</small></div>`:`<div class="ex">+ ${esc(x.name)} <span style="font-weight:400">${g.areas.length>1?esc(areaS(r,x.aid))+' ':''}evening</span></div>`).join('')}).join('');
   const cv=g.covers.map(c=>{const hu=c.hu&&an.um[c.hu],lg=hu&&longDay(r,hu,d);if(lg&&!withHS(c))return'';const l=c.label.replace(/\s*\(.*\)/,'');return`<div class="cv">${esc(g.areas.length>1?areaS(r,c.aid)+' '+l.toLowerCase():l)}: ${esc(lg?'with '+withHS(c):c.cover)}</div>`}).join('');
   return sd+`<div class="br"><div><span class="a">${esc(g.name)}</span></div><div>${day}${cv}</div><div class="nt">${g.night.map(u=>(A[u.key]||[]).map((_,i)=>nmBtn(r,an,nm,d,u.key,i)).join('')).join('')||'<span class="cv">–</span>'}</div></div>`}).join('');
  const op=cl.filter(g=>g.opd.length).map(g=>g.opd.map(u=>{const L=A[u.key]||[];return`<div class="br w opd"><div><span class="a">${esc(g.name)}</span><span class="xs mut">${esc((r.cols.find(c=>c.unit===u.key)||{}).time||'')}</span></div><div>${L.length?`<div class="pp">${L.map((id,i)=>nmBtn(r,an,nm,d,u.key,i)).join('')}</div>`:`<span class="cv">${holR(r,d)?'Closed today':'–'}</span>`}</div></div>`}).join('')).join('');
