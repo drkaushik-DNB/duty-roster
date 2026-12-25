@@ -210,7 +210,7 @@ function defaults(now){
  return{v:3,rv:4,month:monthOf(now),title:'Duty Roster – Pediatrics Department, GMSH-16, Chd',sides:SIDES(),
   people:SAMPLE.map((n,i)=>({id:uid(),name:n,year:i<4?3:i%2+1,side:i<2?'opd':i<8?'apc':i<14?'nur':'',main:i<2?mains[i].map(id):[],noNight:false,h6:0})),
   sample:true,areas,links:[{a:k(1,1),b:k(2,1)},{a:k(1,2),b:k(2,2)}],
-  rules:{nightBlock:6,maxRuns:0,coff:4,opdNights:5,outside:null,maxConsec:6,half:'auto',swap:6},months:{},seed:1};
+  rules:{nightBlock:6,maxRuns:0,coff:4,opdNights:5,outside:null,maxConsec:6,half:'auto',swap:6,opdWant:3},months:{},seed:1};
 }
 /* 24 Dec 2026: OPD has 2 to 4 doctors, and the half C-Off rule came in */
 function ruleUpdate(s){
@@ -394,14 +394,16 @@ function level(r){const opd=r.units.find(u=>u.opdLike);if(!opd||!r.short||!r.hv)
    and the OPD doctor who has the most C-Off takes that evening after OPD */
 function cover(r){const opd=r.units.find(u=>u.opdLike&&u.need>1);if(!opd)return;
  const solo=r.units.filter(u=>!u.night&&!u.opdLike&&u.hours<=6&&u.eveAreas.length===1&&opd.eve.some(t=>t.id===u.eveAreas[0])),P={};r.people.forEach(p=>P[p.id]=p);
- for(let d=(r.done||0)+1;d<=r.D;d++){if(shut(opd,holR(r,d)))continue;const L=r.asg[d][opd.key];
-  for(const u of solo){if(L.filter(Boolean).length>=2)break;const x=(r.asg[d][u.key]||[]).filter(Boolean);if(x.length!==1||mayNot(P[x[0]],opd,r.rules||{}))continue;
+ const W=r.short&&r.hv?Math.min(+((r.rules||{}).opdWant??3),opd.max||4):2; // first 2 everywhere, then more while C-Off allows
+ for(const [want,floor] of W>2?[[2,0],[W,3.5],[W,3],[W,2.5],[W,2]]:[[2,0]])for(let d=(r.done||0)+1;d<=r.D;d++){if(shut(opd,holR(r,d)))continue;const L=r.asg[d][opd.key];
+  for(const u of solo){if(L.filter(Boolean).length>=want)break;const x=(r.asg[d][u.key]||[]).filter(Boolean);if(x.length!==1||mayNot(P[x[0]],opd,r.rules||{}))continue;
    const a=u.eveAreas[0],ar=r.areas.find(z=>z.id===a)||{},E=r.asgE[d][opd.key]=L.map((id,i)=>((r.asgE[d][opd.key]||[])[i])||null);
-   let i=L.indexOf(null);if(i<0)i=L.length;L[i]=x[0];E[i]=null;r.asg[d][u.key]=[];(r.cov[d]=r.cov[d]||{})[u.key]=1;
+   const keep=[...L],keepE=[...E];let i=L.indexOf(null);if(i<0)i=L.length;L[i]=x[0];E[i]=null;r.asg[d][u.key]=[];(r.cov[d]=r.cov[d]||{})[u.key]=1;
    const S=analyze(r).S;let best=-1,bs=-1e9;
    L.forEach((id,j)=>{const p=id&&P[id];if(!p||E[j]||(ar.noYear||[]).includes(+p.year))return;const own=id===x[0];
     if(!own&&(+p.h6>0||!evePick(p,opd).some(t=>t.id===a)))return;const v=S[id].coff*10+(own?1:0);if(v>bs){bs=v;best=j}});
-   if(best>=0)E[best]=a}}}
+   // past the second doctor, nobody is taken below 2 C-Off
+   if(best>=0&&(want<=2||S[L[best]].coff>=floor))E[best]=a;else{L.length=0;L.push(...keep);E.length=0;E.push(...keepE);r.asg[d][u.key]=x;delete r.cov[d][u.key]}}}}
 function fillGaps(r){for(let d=1;d<=r.D;d++)r.units.forEach(u=>{const L=r.asg[d][u.key]||(r.asg[d][u.key]=[]);const want=u.opt||shut(u,holR(r,d))||((r.cov||{})[d]||{})[u.key]?0:u.need;
  for(let i=L.length-1;i>=0&&L.length>want;i--)if(!L[i])L.splice(i,1);while(L.length<want)L.push(null)})}
 const holR=(r,d)=>wd(r.month,d)===0||(r.hol||[]).includes(d);
@@ -878,6 +880,7 @@ function cellLines(r,an,nm,d,c){const hu=c.hu&&an.um[c.hu];if(hu&&longDay(r,hu,d
  const o=[],L=c.unit?(r.asg[d][c.unit]||[]):[],E=(r.asgE&&r.asgE[d]&&r.asgE[d][c.unit])||[],u=c.unit&&an.um[c.unit];
  if(u&&u.skipHol&&holR(r,d)&&!L.some(Boolean))o.push({t:'Holiday',i:1});
  else if(!c.unit||((u.opt||u.onlyHol)&&!L.some(Boolean)&&(u.opt||!holR(r,d))))o.push({t:c.cover,i:1});
+ else if(!L.length&&c.eve&&extras(r,d,c.aid,nm).length){extras(r,d,c.aid,nm).forEach(x=>o.push({t:`${x.name} (${x.from})`}));return o}
  else{o.push({t:L.map(id=>id?nm[id]:'—').join(', ')||'—'});L.forEach((id,i)=>{if(id&&E[i]&&!shownEve(r,E[i]))o.push({t:(L.length>1?nm[id]+' eve: ':'Eve: ')+areaName(r,E[i]),i:1})})}
  if(c.eve)extras(r,d,c.aid,nm).forEach(x=>o.push({t:`+ ${x.name} (${x.from})`,i:1}));
  return o}
@@ -1012,7 +1015,7 @@ function clusters(r){const par={};r.cols.forEach(c=>{if(par[c.aid]==null)par[c.a
 const dayLabel=(r,u,g,d)=>{if(d&&longDay(r,u,d))return'';if(d&&relief(r,d,u))return'Morning';if(!u.half&&g.day.length<2)return'';const c=r.cols.filter(c=>c.unit===u.key);return[...new Set(c.map(x=>x.label.replace(/\s*\(.*\)/,'')))].join(' + ')};
 function dayText(r,an,d,full){const nm=nameMap(r),L=[full?`*${WD[wd(r.month,d)]}, ${d} ${mName(r.month)}*`:`*${d} ${WD[wd(r.month,d)]}*`],who=u=>(r.asg[d][u.key]||[]).map(id=>id?nm[id]:'(empty)').join(', ');
  clusters(r).forEach(g=>{const p=[];
-  g.day.forEach(u=>{const t=who(u);if(!t&&(u.opt||u.skipHol||u.onlyHol))return;const l=dayLabel(r,u,g,d),ex=g.areas.flatMap(a=>u.eveAreas.includes(a)?extras(r,d,a,nm):[]).map(x=>x.rel?` | Evening: ${x.name}`:` + ${x.name} (${g.areas.length>1?shortA(areaName(r,x.aid))+' ':''}evening)`).join('');p.push((l?l+': ':'')+t+ex)});
+  g.day.forEach(u=>{const t=who(u);if(!t&&(u.opt||u.skipHol||u.onlyHol))return;const l=dayLabel(r,u,g,d),ex=g.areas.flatMap(a=>u.eveAreas.includes(a)?extras(r,d,a,nm):[]).map(x=>x.rel?` | Evening: ${x.name}`:` + ${x.name} (${g.areas.length>1?shortA(areaName(r,x.aid))+' ':''}evening)`).join('');p.push((l?l+': ':'')+(t?t+ex:l?ex.replace(/^ \+ /,'').replace(/ \(evening\)$/,''):ex.replace(/^ \+ /,'')))});
   g.opd.forEach(u=>{const t=who(u);if(t)p.push(t)});
   const n=g.night.map(who).filter(Boolean).join(', ');if(n)p.push('Night: '+n);
   if(p.length)L.push(`${g.name}: ${p.join(' | ')}`)});
@@ -1036,7 +1039,7 @@ const KEY='dutyRosterMaker.v3',OLD='dutyRosterMaker.v2';
 const ls={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v);return true}catch(e){return false}}};
 
 /* ---------- saved data ---------- */
-function tidy(s){s.rules={...{nightBlock:6,maxRuns:0,coff:4,opdNights:5,outside:null,maxConsec:6,half:'auto',swap:6},...s.rules};s.months=s.months||{};s.links=s.links||[];s.sides=s.sides||SIDES();
+function tidy(s){s.rules={...{nightBlock:6,maxRuns:0,coff:4,opdNights:5,outside:null,maxConsec:6,half:'auto',swap:6,opdWant:3},...s.rules};s.months=s.months||{};s.links=s.links||[];s.sides=s.sides||SIDES();
  s.people.forEach(p=>{p.main=Array.isArray(p.main)?p.main.filter(id=>s.areas.some(a=>a.id===id)):[];p.year=+p.year||0;p.side=p.side||'';p.h6=Math.max(0,+p.h6||0)});
  Object.values(s.months).forEach(m=>{m.hol=m.hol||[];m.offs=m.offs||{}});return ruleUpdate(s)}
 function load(){const j=ls.get(KEY);if(j)try{const s=JSON.parse(j);if(s&&s.v===3&&Array.isArray(s.areas)&&Array.isArray(s.people))return tidy(s)}catch(e){}
@@ -1146,6 +1149,7 @@ function slotName(k){const[a,s]=k.split(':'),A=areaOf(a),S=A&&A.slots.find(x=>x.
 const RL=[['nightBlock','Nights in a row',r=>`Runs of ${r.nightBlock-1}–${r.nightBlock} nights, then a free day.`,{min:5,max:15}],
  ['coff','Most C-Off in a month',()=>'Shared equally. Asked days count first.',{min:0,max:12,zero:'No limit'}],
  ['half'],
+ ['opdWant','OPD doctors on most days',()=>'When staff are few. 3 means the Triage evening doctor also does the OPD morning, and ½ C-Off is given up for it.',{min:2,max:3}],
  ['swap','OPD doctor takes an area’s evening',r=>`At most this many days a month in each area, such as PICU or Nursery. On other days the day doctor stays till evening, and the OPD doctor joins him.`,{min:0,max:26,zero:'Never'}],
  ['maxRuns','Night runs in a month',r=>r.maxRuns?`Never more than ${r.maxRuns}, even if a night stays empty.`:'Two each. A third only if a night would stay empty.',{min:null,max:6}],
  ['opdNights','Nights for Mainly OPD doctors',r=>r.opdNights?'One short run a month, in their main area.':'They do no nights.',{min:0,max:12}],
@@ -1180,6 +1184,7 @@ function vDay(r,an,nm){const d=theDay(r),t=today(),isT=x=>monthOf(t)===r.month&&
  const tm2=[...new Set(cl.flatMap(g=>g.day.filter(u=>!u.half).map(u=>{const c=r.cols.filter(c=>c.unit===u.key&&c.aid===u.areas[0]).map(c=>c.time.split('–'));return c.length?c[0][0]+'–'+c[c.length-1][1]:''})))];
  let side=null;const rows=cl.filter(g=>g.day.length||g.night.length||g.covers.length&&!g.opd.length).map(g=>{const sd=g.side!==side&&g.side?`<div class="br sd"><div>${esc(g.side)}</div></div>`:'';side=g.side;
   const day=g.day.map(u=>{const L=A[u.key]||[],l=dayLabel(r,u,g,d),closed=u.skipHol&&holR(r,d)&&!L.length;const ex=g.areas.flatMap(a=>u.eveAreas.includes(a)?extras(r,d,a,nm):[]);
+    if(!L.length&&ex.length)return ex.map(x=>`<div class="nm" style="min-height:0">${esc(x.name)} <small>evening, from OPD</small></div>`).join('');
     if(!L.length)return`<div class="cv">${closed?'Closed today':esc((r.cols.find(c=>c.unit===u.key)||{}).cover||'')}</div>`;
     return L.map((_,i)=>nmBtn(r,an,nm,d,u.key,i,{x:l?` <small>${esc(l.toLowerCase())}</small>`:''})).join('')+ex.map(x=>x.rel?`<div class="nm" style="min-height:0">${esc(x.name)} <small>evening, from OPD</small></div>`:`<div class="ex">+ ${esc(x.name)} <span style="font-weight:400">${g.areas.length>1?esc(areaS(r,x.aid))+' ':''}evening</span></div>`).join('')}).join('');
   const cv=g.covers.map(c=>{const hu=c.hu&&an.um[c.hu],lg=hu&&longDay(r,hu,d);if(lg&&!withHS(c))return'';const l=c.label.replace(/\s*\(.*\)/,'');return`<div class="cv">${esc(g.areas.length>1?areaS(r,c.aid)+' '+l.toLowerCase():l)}: ${esc(lg?'with '+withHS(c):c.cover)}</div>`}).join('');
