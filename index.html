@@ -282,7 +282,7 @@ function buildUnits(st){
   const eveAreas=g.filter(x=>x.l.some(isEve)).map(x=>x.a.id);
   const only=u.night?'Night':null,lab=l=>only||l.map(s=>s.label.replace(/\s*\(.*\)/,'')).join(' + ');
   const same=g.every(x=>lab(x.l)===lab(g[0].l));
-  return{key:u.key,night:u.night,need:u.need,max:u.night?u.need:u.max,opt:u.opt,skipHol:u.sh,onlyHol:u.oh,hs:u.hs,hh:u.hh,eve,eveAreas,opdLike:!u.night&&g.some(x=>x.a.opd||(x.a.eveningTo||[]).length),hf:!u.night&&u.hours<=6&&g.every(x=>x.a.half!==false),hours:u.hours,half:!u.night&&u.hours<=6&&!eve.length,
+  return{key:u.key,night:u.night,need:u.need,max:u.night?u.need:u.max,opt:u.opt,add:u.slots.every(o=>o.s.add),skipHol:u.sh,onlyHol:u.oh,hs:u.hs,hh:u.hh,eve,eveAreas,opdLike:!u.night&&g.some(x=>x.a.opd||(x.a.eveningTo||[]).length),hf:!u.night&&u.hours<=6&&g.every(x=>x.a.half!==false),hours:u.hours,half:!u.night&&u.hours<=6&&!eve.length,
    sides:[...new Set(g.map(x=>x.a.side).filter(Boolean))],pref:[...new Set(g.flatMap(x=>x.a.pref||[]))],noYear:[...new Set(g.flatMap(x=>x.a.noYear||[]))],
    areas:g.map(x=>x.a.id),slotKeys:u.slots.map(o=>o.k),
    name:g.map(x=>x.a.name+' '+x.l.map(s=>s.label).join('+')).join(' / '),
@@ -290,7 +290,7 @@ function buildUnits(st){
  })}
 function buildCols(st,units){const cols=[];
  st.areas.filter(a=>a.on).forEach(a=>a.slots.forEach(s=>{const k=a.id+':'+s.id,u=units.find(u=>u.slotKeys.includes(k));
-  cols.push({cover:(s.mode||'req')!=='req'?(s.cover||'Not posted'):'',hu:(units.find(u=>(u.hs||[]).includes(k))||{}).key||null,side:(st.sides.find(x=>x.id===a.side)||{}).name||'',aid:a.id,eve:isEve(s),area:a.name,label:s.label,time:fmt(s.start)+'–'+fmt(s.end),note:s.note||'',night:isNight(s),unit:u?u.key:null})}));
+  cols.push({cover:(s.mode||'req')!=='req'?(s.cover||'Not posted'):'',hu:(units.find(u=>(u.hs||[]).includes(k))||{}).key||null,side:(st.sides.find(x=>x.id===a.side)||{}).name||'',aid:a.id,add:!!s.add,eve:isEve(s),area:a.name,label:s.label,time:fmt(s.start)+'–'+fmt(s.end),note:s.note||'',night:isNight(s),unit:u?u.key:null})}));
  return cols}
 
 /* ---------- who may go where ---------- */
@@ -323,7 +323,8 @@ const offGoal=ru=>+ru.coff||4;
 /* too few doctors for that many full days off each: one doctor in each area in the evening, and a day with one shift can count as half */
 function isShort(st,month,days){const h=st.rules.half||'auto';return h==='auto'?monthLoad(st,month,days).level<offGoal(st.rules)-.02:h==='on'}
 const shortView=st=>({...st,one:1});
-const surplusView=st=>({...st,areas:st.areas.map(a=>/^ward/i.test(a.name)?{...a,slots:a.slots.map(s=>(s.mode==='no'&&/\bHS\b/.test(s.cover||'')&&!isNight(s)&&!isEve(s))?{...s,mode:'spare',need:1}:s)}:a)});
+const extraAm=(a,n)=>({...a,slots:[...a.slots,{id:'am2',label:'Morning',start:'08:00',end:'14:00',need:n,note:'',mode:'spare',cover:'',add:true}]});
+const surplusView=st=>({...st,areas:st.areas.map(a=>/^hdu/i.test(a.name)?extraAm(a,1):/^triage/i.test(a.name)?extraAm(a,2):/^ward/i.test(a.name)?{...a,slots:a.slots.map(s=>(s.mode==='no'&&/\bHS\b/.test(s.cover||'')&&!isNight(s)&&!isEve(s))?{...s,mode:'spare',need:1}:s)}:a)});
 
 /* ---------- turn the settings into a problem for the solver ---------- */
 function buildProblem(st0,month,o={}){
@@ -333,7 +334,7 @@ function buildProblem(st0,month,o={}){
  const hol=[0];for(let d=1;d<=D;d++)hol[d]=wd(month,d)===0||md.hol.includes(d)?1:0;
  const TC=+ru.coff||0,NB=+ru.nightBlock||6;
  const eveCap=u=>{if(short)return 1;const c=u.eveAreas.map(id=>+((st.areas.find(a=>a.id===id)||{}).eveMax??2));return c.length?Math.min(...c):9};
- const U=units.map(u=>({night:u.night,need:u.need,cap:u.night||u.opt?u.need:u.opdLike?Math.max(u.need,u.max):TC?Math.max(u.need,Math.min(Math.max(u.need+1,u.max),eveCap(u))):u.need,
+ const U=units.map(u=>({night:u.night,need:u.add?0:u.need,cap:u.add?0:u.night||u.opt?u.need:u.opdLike?Math.max(u.need,u.max):TC?Math.max(u.need,Math.min(Math.max(u.need+1,u.max),eveCap(u))):u.need,
   opt:u.opt,skipHol:u.skipHol,opdLike:u.opdLike,half:u.half,hf:u.hf,hx:u.hh>6?1:0,onlyHol:u.onlyHol,gapCost:u.night?6200:6000,gapLess:u.opdLike&&u.need>1?3500:0,extraCost:u.opt?2:u.opdLike?1.5:6}));
  const prev=lastMonthTail(st,month,units);
  const pc=prev.coff,avg=pc?Object.values(pc).reduce((a,b)=>a+b,0)/Math.max(1,Object.values(pc).length):0;
@@ -394,8 +395,9 @@ function spread(r){if(r.short)return;const P={},area={},used={};r.people.forEach
     if(!opd.eve.some(t=>t.id===a))return;const open=!holR(r,d);
     // every doctor posted only in this evening, not just a single one
     for(let i=r.asg[d][u.key].length-1;i>=0;i--){const p=P[r.asg[d][u.key][i]];if(!p||+p.h6>0)continue;
+     const more=open&&r.units.find(v=>v.add&&v.areas.includes(a)&&!mayNot(p,v,r.rules||{})&&count(v)<v.need);
      const toOpd=open&&!mayNot(p,opd,r.rules||{})&&count(opd)<(opd.max||5),fits=ward&&!mayNot(p,ward,r.rules||{});
-     if(toOpd&&count(opd)<4)move(u,i,opd,a);else if(fits&&!count(ward))move(u,i,ward,a);else if(toOpd)move(u,i,opd,a);else if(fits&&count(ward)<2)move(u,i,ward,a)}});
+     if(toOpd&&count(opd)<4)move(u,i,opd,a);else if(fits&&!count(ward))move(u,i,ward,a);else if(more)move(u,i,more,a);else if(toOpd)move(u,i,opd,a);else if(fits&&count(ward)<2)move(u,i,ward,a)}});
    if(ward&&!holR(r,d)&&!count(ward)&&count(opd)>4){const L=r.asg[d][opd.key],i=L.findIndex((id,k)=>{const p=id&&P[id];return p&&p.side!=='opd'&&!((r.asgE[d][opd.key]||[])[k])&&!mayNot(p,ward,r.rules||{})});
     if(i>=0){const id=L[i],W=r.asg[d][ward.key];L.splice(i,1);(r.asgE[d][opd.key]||[]).splice(i,1);W[W.indexOf(null)<0?W.length:W.indexOf(null)]=id}}}
   // doctors with the fewest places to go choose first
@@ -411,6 +413,13 @@ function spread(r){if(r.short)return;const P={},area={},used={};r.people.forEach
    if(!ok.length)ok=all.filter(a=>{const A=area[a]||{};return!(A.noYear||[]).includes(+p.year)&&(n[a]||0)<2&&!(opdDoc&&main.length&&!main.includes(a))&&!(r.rules.outside===0&&!opdDoc&&p.side&&A.side&&A.side!==p.side)});
    const a=ok.sort((x,y)=>score(x)-score(y))[0];if(!a)return;E[i]=a;
    dayU.forEach(v=>{if(v.eveAreas.includes(a))(r.both[d]=r.both[d]||{})[v.key]=1})});
+  // two together in the morning too (HDU, Triage): OPD keeps 4, the others are that evening's doctors or get their evening there
+  if(opd&&!holR(r,d))for(let go=true;go;){go=false;
+   for(const v of r.units){const a=v.areas[0];if(!v.add||count(v)>=v.need||count(opd)<=4)continue;
+    const L=r.asg[d][opd.key],E=(r.asgE[d]||{})[opd.key]||[],room=(eveningCount(r,d)[a]||0)<2,A=area[a]||{};
+    const ok=(id,i,ev)=>{const p=id&&P[id];return p&&p.side!=='opd'&&!(+p.h6>0)&&!mayNot(p,v,r.rules||{})&&!(A.noYear||[]).includes(+p.year)&&(E[i]||null)===ev};
+    let i=L.findIndex((id,k)=>ok(id,k,a));if(i<0&&room)i=L.findIndex((id,k)=>ok(id,k,null));if(i<0)continue;
+    move(opd,i,v,a);(r.asgE[d][opd.key]||[]).splice(i,1);dayU.forEach(w=>{if(w.eveAreas.includes(a))(r.both[d]=r.both[d]||{})[w.key]=1});go=true}}
   // the ward morning doctor stays on in the Ward when someone else has its second evening place
   if(ward){const E=r.asgE[d][ward.key]||[],wi=all.find(isWard),id=(r.asg[d][ward.key]||[]).find(Boolean),p=id&&P[id];
    if(p&&wi&&E[0]&&E[0]!==wi&&!((area[wi]||{}).noYear||[]).includes(+p.year)){
@@ -924,10 +933,13 @@ function cellLines(r,an,nm,d,c){const hu=c.hu&&an.um[c.hu];if(hu&&longDay(r,hu,d
  else if(!L.length&&c.eve&&extras(r,d,c.aid,nm).length){extras(r,d,c.aid,nm).forEach(x=>o.push({t:`${x.name} (${x.from})`}));return o}
  else{o.push({t:L.map(id=>id?nm[id]:'—').join(', ')||'—'});L.forEach((id,i)=>{if(id&&E[i]&&!shownEve(r,E[i]))o.push({t:(L.length>1?nm[id]+' eve: ':'Eve: ')+areaName(r,E[i]),i:1})})}
  if(u&&u.opt&&withHS(c)&&L.some(Boolean))o.push({t:'+ HS',i:1});
+ // the second morning doctor is written in the same column as the first; a resident there replaces the "covered by" note
+ if(!c.eve&&!c.night){const more=r.cols.filter(x=>x.add&&x.aid===c.aid).flatMap(x=>(r.asg[d][x.unit]||[]).filter(Boolean).map(id=>nm[id]));
+  if(more.length){if(!L.some(Boolean)){o.length=0;o.push({t:more.join(', ')})}else more.forEach(n=>o.push({t:'+ '+n,i:1}))}}
  if(c.eve)extras(r,d,c.aid,nm).forEach(x=>o.push({t:`+ ${x.name} (${x.from})`,i:1}));
  return o}
 function sheetPages(r){const an=analyze(r),nm=nameMap(r),groups=[];
- r.cols.forEach(c=>{let g=groups.find(x=>x.n===(c.side||''));if(!g)groups.push(g={n:c.side||'',cols:[]});g.cols.push(c)});
+ r.cols.filter(c=>!c.add).forEach(c=>{let g=groups.find(x=>x.n===(c.side||''));if(!g)groups.push(g={n:c.side||'',cols:[]});g.cols.push(c)});
  const common=groups.find(g=>!g.n),pages=groups.filter(g=>g.n);if(common){if(pages.length)pages[0].cols.push(...common.cols);else pages.push(common)}
  const base=r.title.replace(/^duty roster\s*[–-]?\s*/i,'');
  return pages.map(pg=>{const ar=[];pg.cols.forEach(c=>{const l=ar[ar.length-1];l&&l.n===c.area?l.k++:ar.push({n:c.area,k:1})});
@@ -1227,11 +1239,12 @@ function vDay(r,an,nm){const d=theDay(r),t=today(),isT=x=>monthOf(t)===r.month&&
  let side=null;const rows=cl.filter(g=>g.day.length||g.night.length||g.covers.length&&!g.opd.length).map(g=>{const sd=g.side!==side&&g.side?`<div class="br sd"><div>${esc(g.side)}</div></div>`:'';side=g.side;
   const day=g.day.map(u=>{const L=A[u.key]||[],l=dayLabel(r,u,g,d),closed=u.skipHol&&holR(r,d)&&!L.length;const wd2=g.day.filter(v=>!v.eveAreas.length).flatMap(v=>(A[v.key]||[]).filter((id,i)=>id&&v.areas.includes((((r.asgE||[])[d]||{})[v.key]||[])[i])));
     const ex=g.areas.flatMap(a=>u.eveAreas.includes(a)?extras(r,d,a,nm):[]).filter(x=>!wd2.includes(x.id));
+    if(!L.length&&u.add)return'';
     if(!L.length&&ex.length)return ex.map(x=>`<div class="nm" style="min-height:0">${esc(x.name)} <small>evening, from ${esc(x.from)}</small></div>`).join('');
     if(!L.length)return`<div class="cv">${closed?'Closed today':esc((r.cols.find(c=>c.unit===u.key)||{}).cover||'')}</div>`;
     const hsToo=!u.eveAreas.length&&!u.night&&r.cols.some(c=>c.unit===u.key&&/\bHS\b/.test(c.cover));
     return L.map((_,i)=>nmBtn(r,an,nm,d,u.key,i,{x:l?` <small>${esc(l.toLowerCase()+(wd2.includes(L[i])&&!u.eveAreas.length?' + evening':'')+(hsToo?' + HS':''))}</small>`:''})).join('')+ex.map(x=>x.rel?`<div class="nm" style="min-height:0">${esc(x.name)} <small>evening, from OPD</small></div>`:`<div class="ex">+ ${esc(x.name)} <span style="font-weight:400">${g.areas.length>1?esc(areaS(r,x.aid))+' ':''}evening</span></div>`).join('')}).join('');
-  const cv=g.covers.map(c=>{const hu=c.hu&&an.um[c.hu],lg=hu&&longDay(r,hu,d);if(lg&&!withHS(c))return'';const l=c.label.replace(/\s*\(.*\)/,'');return`<div class="cv">${esc(g.areas.length>1?areaS(r,c.aid)+' '+l.toLowerCase():l)}: ${esc(lg?'with '+withHS(c):c.cover)}</div>`}).join('');
+  const cv=g.covers.map(c=>{if(r.units.some(v=>v.add&&v.areas.includes(c.aid)&&(A[v.key]||[]).some(Boolean)))return'';const hu=c.hu&&an.um[c.hu],lg=hu&&longDay(r,hu,d);if(lg&&!withHS(c))return'';const l=c.label.replace(/\s*\(.*\)/,'');return`<div class="cv">${esc(g.areas.length>1?areaS(r,c.aid)+' '+l.toLowerCase():l)}: ${esc(lg?'with '+withHS(c):c.cover)}</div>`}).join('');
   return sd+`<div class="br"><div><span class="a">${esc(g.name)}</span></div><div>${day}${cv}</div><div class="nt">${g.night.map(u=>(A[u.key]||[]).map((_,i)=>nmBtn(r,an,nm,d,u.key,i)).join('')).join('')||'<span class="cv">–</span>'}</div></div>`}).join('');
  const op=cl.filter(g=>g.opd.length).map(g=>g.opd.map(u=>{const L=A[u.key]||[];return`<div class="br w opd"><div><span class="a">${esc(g.name)}</span><span class="xs mut">${esc((r.cols.find(c=>c.unit===u.key)||{}).time||'')}</span></div><div>${L.length?`<div class="pp">${L.map((id,i)=>nmBtn(r,an,nm,d,u.key,i)).join('')}</div>`:`<span class="cv">${holR(r,d)?'Closed today':'–'}</span>`}</div></div>`}).join('')).join('');
  const c=coff(r,an,d);
